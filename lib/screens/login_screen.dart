@@ -6,6 +6,7 @@ import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
 import 'package:provider/provider.dart';
 import '../services/cognito_service.dart';
+import '../services/account_session_service.dart';
 import '../services/aws_api_service.dart';
 import '../services/biometric_auth_service.dart';
 import '../services/push_token_service.dart';
@@ -42,6 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _redirectIfSignedIn() async {
     try {
+      await AccountSessionService.enforceCurrentAccount();
       final signedIn = await CognitoService.isSignedIn();
       if (!signedIn || !mounted) return;
 
@@ -105,14 +107,25 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
+      // Capture credentials before sign-out unmounts this login screen.
+      final requestedEmail = _emailController.text.trim();
+      final requestedPassword = _passwordController.text;
       final alreadySignedIn = await CognitoService.isSignedIn();
       if (alreadySignedIn) {
-        await _redirectIfSignedIn();
-        return;
+        final attributes = await CognitoService.getCurrentUserAttributes();
+        final activeEmail = (attributes['email'] ?? '').trim();
+        if (activeEmail.toLowerCase() == requestedEmail.toLowerCase()) {
+          await _redirectIfSignedIn();
+          return;
+        }
+        await CognitoService.signOut();
+        if (await CognitoService.isSignedIn()) {
+          throw StateError('Could not sign out the previous account. Please try again.');
+        }
       }
       final result = await CognitoService.signIn(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
+        email: requestedEmail,
+        password: requestedPassword,
       );
 
       if (!mounted) return;

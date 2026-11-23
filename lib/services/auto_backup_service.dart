@@ -1,4 +1,5 @@
 import 'account_operations.dart';
+import 'account_session_service.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -42,6 +43,7 @@ class AutoBackupService {
   static Future<String?> buildBackupJsonString() {
     return AccountOperations.run(() async {
     try {
+      await AccountSessionService.requireOpenedAccount();
       final transactions = DatabaseService.getAllTransactions();
       final categories = DatabaseService.getAllCategories();
       final accounts = DatabaseService.getAllAccountsForBackup();
@@ -104,7 +106,7 @@ final payers = allContacts.where((contact) {
       return const JsonEncoder.withIndent('  ').convert(backupData);
     } catch (e) {
       debugPrint('buildBackupJsonString failed: $e');
-      return null;
+      rethrow;
     }
       });
   }
@@ -113,7 +115,6 @@ final payers = allContacts.where((contact) {
     return AccountOperations.run(() async {
     File? tempFile;
     try {
-      await DatabaseService.ensureSafeToBeginCloudRestore();
       final owner = await BackupAccessService.requireCloudAccess();
       final jsonString = await buildBackupJsonString();
       if (jsonString == null) {
@@ -123,13 +124,13 @@ final payers = allContacts.where((contact) {
         return false;
       }
 
-      final tmpDir = await getTemporaryDirectory();
+      final tmpDir = await getTemporaryDirectory().timeout(const Duration(seconds: 15));
       final timestamp = DateFormat(
         'yyyy-MM-dd_HH-mm-ss',
       ).format(DateTime.now());
       final filename = 'cashsense_cloud_backup_$timestamp.json';
       tempFile = File('${tmpDir.path}/$filename');
-      await tempFile.writeAsString(jsonString);
+      await tempFile.writeAsString(jsonString).timeout(const Duration(seconds: 20));
 
       final uploaded = await _uploadBackupToCloud(tempFile.path, filename, owner);
       if (uploaded) {
@@ -141,7 +142,7 @@ final payers = allContacts.where((contact) {
       return uploaded;
     } catch (e) {
       debugPrint('Manual cloud backup failed: $e');
-      return false;
+      rethrow;
     } finally {
       if (tempFile != null) {
         try {

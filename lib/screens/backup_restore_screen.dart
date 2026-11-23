@@ -1,6 +1,7 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings, use_build_context_synchronously, unused_import, unused_element, unused_local_variable
 
 import '../services/account_operations.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -29,10 +30,30 @@ class BackupRestoreScreen extends StatefulWidget {
 class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   final int _accountGeneration = AccountOperations.generation;
   bool _isRunning = false;
+  String? _activeAction;
+  String? _progress;
+
+  void _start(String action, String progress) {
+    setState(() {
+      _isRunning = true;
+      _activeAction = action;
+      _progress = progress;
+    });
+  }
+
+  void _finish() {
+    if (mounted) {
+      setState(() {
+        _isRunning = false;
+        _activeAction = null;
+        _progress = null;
+      });
+    }
+  }
 
   Future<void> _runBackup() {
-    return AccountOperations.bind(_accountGeneration, () async {
-    setState(() => _isRunning = true);
+    return AccountOperations.bind(_accountGeneration, () => AccountOperations.run(() async {
+    _start('local', 'Preparing your local backup…');
     try {
       final jsonString = await AutoBackupService.buildBackupJsonString();
       if (!mounted) return;
@@ -57,28 +78,26 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
 
       String filePath;
       if (Platform.isIOS) {
-        final docsDir = await getApplicationDocumentsDirectory();
+        final docsDir = await getApplicationDocumentsDirectory()
+            .timeout(const Duration(seconds: 15));
         final dir = Directory('${docsDir.path}/CashSense');
-        await dir.create(recursive: true);
+        await dir.create(recursive: true).timeout(const Duration(seconds: 15));
         filePath = '${dir.path}/$name';
       } else {
-        final downloadsDir = await getDownloadsDirectory();
-        if (downloadsDir == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Downloads directory not available.'),
-              backgroundColor: Colors.redAccent,
-            ),
-          );
-          return;
-        }
-        final dir = Directory('${downloadsDir.path}/CashSense');
-        await dir.create(recursive: true);
+        final docsDir = await getApplicationDocumentsDirectory()
+            .timeout(const Duration(seconds: 15));
+        final dir = Directory('${docsDir.path}/CashSense');
+        await dir.create(recursive: true).timeout(const Duration(seconds: 15));
         filePath = '${dir.path}/$name';
       }
 
       final outFile = File(filePath);
-      await outFile.writeAsBytes(bytesData, flush: true);
+      if (mounted) setState(() => _progress = 'Saving your local backup…');
+      await outFile.writeAsBytes(bytesData, flush: true)
+          .timeout(const Duration(seconds: 20));
+      if (await outFile.readAsString().timeout(const Duration(seconds: 20)) != jsonString) {
+        throw const FileSystemException('The saved backup could not be verified.');
+      }
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -96,9 +115,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _isRunning = false);
+      _finish();
     }
-      });
+      }));
   }
 
   Future<void> _restoreFromFile() {
@@ -164,7 +183,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
 
       if (confirmed != true) return;
 
-      setState(() => _isRunning = true);
+      _start('restore', 'Restoring your backup…');
       await RemoteSyncService.restoreFromJson(jsonData);
 
       if (!mounted) return;
@@ -183,7 +202,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _isRunning = false);
+      _finish();
     }
       });
   }
@@ -212,7 +231,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
 
     if (confirmed != true) return;
 
-    setState(() => _isRunning = true);
+    _start('cloudRestore', 'Downloading and validating your cloud backup…');
     try {
       final restored = await RemoteSyncService.restoreLatestCloudBackup(
         forceOverwrite: true,
@@ -238,14 +257,14 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _isRunning = false);
+      _finish();
     }
       });
   }
 
   Future<void> _backupToCloud() {
     return AccountOperations.bind(_accountGeneration, () async {
-    setState(() => _isRunning = true);
+    _start('cloud', 'Checking access and uploading your backup…');
     try {
       final uploaded = await AutoBackupService.backupToCloud();
       if (!mounted) return;
@@ -269,7 +288,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _isRunning = false);
+      _finish();
     }
       });
   }
@@ -360,6 +379,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         children: [
+          if (_progress != null) ...[
+            Semantics(liveRegion: true, child: Text(_progress!)),
+            const SizedBox(height: 12),
+          ],
           Text(
             'LOCAL BACKUP',
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -380,7 +403,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   icon: Icons.backup_outlined,
                   title: 'Backup Data',
                   subtitle: 'Create a local backup file',
-                  showProgress: _isRunning,
+                  showProgress: _activeAction == 'local',
                   onTap: _isRunning ? null : _runBackup,
                 ),
                 Divider(
@@ -393,6 +416,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   context: context,
                   icon: Icons.restore_rounded,
                   title: 'Restore Data',
+                  showProgress: _activeAction == 'restore',
                   subtitle: 'Restore from a backup file',
                   onTap: _isRunning ? null : _restoreFromFile,
                 ),
@@ -424,7 +448,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                     title: 'Backup to Cloud',
                     subtitle:
                         'Upload your current data to your premium cloud backup',
-                    showProgress: _isRunning,
+                    showProgress: _activeAction == 'cloud',
                     onTap: _isRunning ? null : _backupToCloud,
                   ),
                   Divider(
@@ -437,6 +461,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                     context: context,
                     icon: Icons.cloud_download_outlined,
                     title: 'Restore From Cloud Backup',
+                    showProgress: _activeAction == 'cloudRestore',
                     subtitle:
                         'Replace this device with your latest premium backup',
                     onTap: _isRunning ? null : _restoreFromCloudBackup,

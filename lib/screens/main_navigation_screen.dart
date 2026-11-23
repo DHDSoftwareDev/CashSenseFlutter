@@ -5,8 +5,10 @@ import 'categories_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'accounts_screen.dart';
+import 'ad_testing_screen.dart';
 import 'payees_screen.dart';
 import '../utils/root_scaffold.dart';
+import '../widgets/banner_ad_widget.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -245,6 +247,20 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                       icon: Icons.settings_outlined,
                       title: 'Settings',
                     ),
+
+                    if (adTestingEnabled && supportsAdTesting)
+                      ListTile(
+                        leading: const Icon(Icons.science_outlined),
+                        title: const Text('Ad testing'),
+                        onTap: () {
+                          rootScaffoldKey.currentState?.closeDrawer();
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AdTestingScreen(),
+                            ),
+                          );
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -252,9 +268,18 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
         ),
       ),
+      bottomNavigationBar: _currentIndex == 0
+          ? const BannerAdWidget()
+          : null,
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: [
+          for (var index = 0; index < _screens.length; index++)
+            if (index == 3)
+              ReportsScreen(isActive: _currentIndex == index)
+            else
+              _screens[index],
+        ],
       ),
     );
   }

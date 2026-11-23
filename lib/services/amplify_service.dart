@@ -1,3 +1,4 @@
+import 'dart:async';
 // ignore_for_file: await_only_futures, unused_import, unnecessary_import
 
 import 'dart:convert';
@@ -54,62 +55,47 @@ class AmplifyService {
     }
   }
 
-  /// Upload a local file to S3. `filePath` is the absolute path to the local file.
-  /// Returns true on success.
+  static const _transferTimeout = Duration(seconds: 60);
+
+  /// Upload failures must reach the UI; they are never reported as absence.
   static Future<bool> uploadFile(String filePath, String key) async {
-  try {
-    final file = File(filePath);
-
-    if (!await file.exists()) {
-      debugPrint('S3 upload failed: local file does not exist');
-      return false;
+    if (!await File(filePath).exists()) {
+      throw const FileSystemException('The local backup file is missing.');
     }
-
     final operation = Amplify.Storage.uploadFile(
       localFile: AWSFile.fromPath(filePath),
       path: StoragePath.fromString(key),
     );
-
-    final result = await operation.result;
-
-    debugPrint('S3 upload completed: ${result.uploadedItem.path}');
-
-    return true;
-  } on StorageException catch (e) {
-    debugPrint('Amplify Storage upload error: ${e.message}');
-    return false;
-  } catch (e) {
-    debugPrint('Unexpected S3 upload error: $e');
-    return false;
+    try {
+      await operation.result.timeout(_transferTimeout);
+      return true;
+    } on TimeoutException {
+      unawaited(operation.cancel().catchError((Object e) {
+        debugPrint('Backup upload cancellation failed: $e');
+      }));
+      throw TimeoutException('Cloud upload timed out. Check your connection and try again.');
+    }
   }
-}
 
-  /// Download a file from S3 to the provided local path. Returns true on success.
+  /// False means S3 explicitly returned not-found. Other errors remain errors.
   static Future<bool> downloadFile(String key, String downloadPath) async {
-  try {
     final operation = Amplify.Storage.downloadFile(
       path: StoragePath.fromString(key),
       localFile: AWSFile.fromPath(downloadPath),
     );
-
-    await operation.result;
-
-    final file = File(downloadPath);
-
-    if (!await file.exists()) {
-      debugPrint('S3 download failed: downloaded file not found');
+    try {
+      await operation.result.timeout(_transferTimeout);
+      if (!await File(downloadPath).exists()) {
+        throw const FileSystemException('The download completed without a backup file.');
+      }
+      return true;
+    } on StorageNotFoundException {
       return false;
+    } on TimeoutException {
+      unawaited(operation.cancel().catchError((Object e) {
+        debugPrint('Backup download cancellation failed: $e');
+      }));
+      throw TimeoutException('Cloud download timed out. Check your connection and try again.');
     }
-
-    debugPrint('S3 download completed: $key');
-
-    return true;
-  } on StorageException catch (e) {
-    debugPrint('Amplify Storage download error: ${e.message}');
-    return false;
-  } catch (e) {
-    debugPrint('Unexpected S3 download error: $e');
-    return false;
   }
-}
 }

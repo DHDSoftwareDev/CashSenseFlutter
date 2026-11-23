@@ -21,6 +21,14 @@ class AccountSessionService {
   static Future<void> Function()? onProfileOpened;
   static void Function()? onProfileClosing;
 
+  /// Never export or restore records with credentials for another profile.
+  static Future<void> requireOpenedAccount() async {
+    final key = await currentKey().timeout(const Duration(seconds: 15));
+    if (key != _openedKey) {
+      throw StateError('The signed-in account and open records do not match. Sign out and sign in again.');
+    }
+  }
+
   static Future<String> currentKey() async {
     final session = await Amplify.Auth.fetchAuthSession();
     if (!session.isSignedIn) { return AccountStorage.keyFor(null); }

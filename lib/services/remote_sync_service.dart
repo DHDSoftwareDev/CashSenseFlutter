@@ -236,7 +236,7 @@ class RemoteSyncService {
     File? downloadedFile;
     try {
       final signedIn = await CognitoService.isSignedIn();
-      if (!signedIn) return null;
+      if (!signedIn) throw StateError('Sign in before restoring a cloud backup.');
 
       final userId = await BackupAccessService.requireCloudAccess();
       if (userId.isEmpty) return null;
@@ -257,7 +257,7 @@ class RemoteSyncService {
       if (!await file.exists()) return null;
 
       final raw = await file.readAsString();
-      if (raw.trim().isEmpty) return null;
+      if (raw.trim().isEmpty) throw const FormatException('The cloud backup file is empty.');
 
       return _parseBackup(raw);
     } catch (e) {

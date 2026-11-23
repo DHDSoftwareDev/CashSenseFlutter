@@ -1,6 +1,8 @@
 // ignore_for_file: unused_field, prefer_final_fields, unused_element, use_super_parameters, deprecated_member_use, use_build_context_synchronously, curly_braces_in_flow_control_structures
 
 import '../services/account_operations.dart';
+import '../services/report_ads.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../widgets/report_details_list.dart';
@@ -12,7 +14,6 @@ import '../models/category.dart';
 import '../models/transaction.dart';
 import '../models/bill.dart';
 import '../utils/root_scaffold.dart';
-import '../widgets/banner_ad_widget.dart';
 import 'manage_cards_screen.dart';
 import '../utils/split_utils.dart';
 
@@ -31,7 +32,9 @@ class _PieSlice {
 // is retained in git history if needed later.
 
 class ReportsScreen extends StatefulWidget {
-  const ReportsScreen({super.key});
+  const ReportsScreen({super.key, this.isActive = true});
+
+  final bool isActive;
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -116,7 +119,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return '${DateFormat.yMMMd().format(start)} — ${DateFormat.yMMMd().format(end)}';
   }
 
-  void _openTransactionsForLabel(
+  Future<void> _openTransactionsForLabel(
     String title,
     String label,
     DateTime start,
@@ -124,7 +127,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     TransactionType? type,
     String? filterOverride,
     String? filterId,
-  }) {
+  }) async {
     String filterType = 'category';
     if (filterOverride != null && filterOverride.isNotEmpty) {
       filterType = filterOverride;
@@ -138,8 +141,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         filterType = 'category';
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
+    final review = MaterialPageRoute<bool>(
         builder: (ctx) => ReportTransactionsScreen(
           filterType: filterType,
           label: label,
@@ -147,9 +149,35 @@ class _ReportsScreenState extends State<ReportsScreen> {
           end: end,
           type: type,
           filterId: filterId,
+          showReviewDone: ReportAds.eligible,
         ),
-      ),
     );
+
+    InterstitialAd? ready;
+    var closed = false;
+    final navigator = Navigator.of(context);
+    final done = navigator.push(review);
+    if (ReportAds.shouldPreloadInterstitial) {
+      ReportAds.loadInterstitial().then((ad) {
+        if (closed || !mounted) {
+          ad?.dispose();
+        } else {
+          ready = ad;
+        }
+      }, onError: (Object _) {});
+    }
+    final completed = await done;
+    closed = true;
+    final ad = ready;
+    await review.completed;
+    if (completed == true && mounted && widget.isActive &&
+        AccountOperations.generation == _accountGeneration &&
+        ModalRoute.isCurrentOf(context) == true) {
+      ReportAds.recordCompletedReview();
+      if (ad != null) await ReportAds.showInterstitial(ad);
+    } else {
+      await ad?.dispose();
+    }
   }
 
   Widget _buildCategoryPieChartCard({
@@ -1028,8 +1056,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   _buildPayeeFilterSection(),
                   const SizedBox(height: 16),
                   _buildSummaryCards(),
-                  const SizedBox(height: 24),
-                  BannerAdWidget(),
                 ],
               ),
             ),
@@ -2093,6 +2119,34 @@ class _ReportsScreenState extends State<ReportsScreen> {
         .fold<double>(0, (sum, t) => sum + t.amount);
     final net = totalIncome - totalExpense;
     final children = <Widget>[];
+
+    if (ReportAds.available) {
+      children.add(
+        ValueListenableBuilder<String>(
+          valueListenable: DatabaseService.subscriptionVersion,
+          builder: (context, plan, _) {
+            if (plan != 'Free') return const SizedBox.shrink();
+            return _SpendingHighlights(
+              key: ValueKey((start, end)),
+              isActive: () => mounted && widget.isActive &&
+                  AccountOperations.generation == _accountGeneration,
+              largestExpense: _currencyFormat.format(
+                filteredTxs
+                    .where((transaction) =>
+                        transaction.type == TransactionType.expense)
+                    .fold<double>(0, (largest, transaction) =>
+                        transaction.amount > largest
+                            ? transaction.amount : largest),
+              ),
+              averagePerDay: _currencyFormat.format(totalExpense /
+                  (DateTime.utc(end.year, end.month, end.day)
+                      .difference(DateTime.utc(start.year, start.month, start.day))
+                      .inDays + 1).clamp(1, 366000)),
+            );
+          },
+        ),
+      );
+    }
 
     if (visibleSet.contains('summary_totals')) {
       children.add(
@@ -3583,5 +3637,86 @@ class _ReportsScreenState extends State<ReportsScreen> {
       );
       return sum + selectedAmount;
     });
+  }
+}
+
+class _SpendingHighlights extends StatefulWidget {
+  const _SpendingHighlights({
+    required super.key,
+    required this.isActive,
+    required this.largestExpense,
+    required this.averagePerDay,
+  });
+
+  final bool Function() isActive;
+  final String largestExpense;
+  final String averagePerDay;
+
+  @override
+  State<_SpendingHighlights> createState() => _SpendingHighlightsState();
+}
+
+class _SpendingHighlightsState extends State<_SpendingHighlights> {
+  bool _busy = false;
+  bool _unlocked = false;
+
+  Future<void> _watch() async {
+    setState(() => _busy = true);
+    var earned = false;
+    try {
+      earned = await ReportAds.watchRewarded(
+        placementIsCurrent: () =>
+            mounted && widget.isActive() &&
+            ModalRoute.isCurrentOf(context) == true,
+      );
+    } catch (_) {
+      // A failed ad must leave the Reports screen usable.
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _unlocked = earned && ReportAds.eligible;
+    });
+    if (!_unlocked && widget.isActive() &&
+        ModalRoute.isCurrentOf(context) == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Spending highlights were not unlocked.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_unlocked)
+          Card(
+            child: ListTile(
+              title: const Text('Spending highlights'),
+              subtitle: Text(
+                'Largest expense: ${widget.largestExpense}\n'
+                'Average spending per day: ${widget.averagePerDay}',
+              ),
+            ),
+          )
+        else
+          OutlinedButton(
+            onPressed: _busy ? null : _watch,
+            child: Text(_busy
+                ? 'Loading ad…'
+                : 'Watch an ad for spending highlights'),
+          ),
+        ValueListenableBuilder<bool>(
+          valueListenable: ReportAds.privacyOptionsRequired,
+          builder: (context, needsOptions, _) => needsOptions
+              ? TextButton(
+                  onPressed: _busy ? null : ReportAds.showPrivacyOptions,
+                  child: const Text('Ad privacy options'),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
   }
 }

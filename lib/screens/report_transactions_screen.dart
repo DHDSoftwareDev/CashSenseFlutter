@@ -14,6 +14,7 @@ class ReportTransactionsScreen extends StatefulWidget {
   final DateTime end;
   final TransactionType? type;
   final String? filterId;
+  final bool showReviewDone;
 
   const ReportTransactionsScreen({
     Key? key,
@@ -23,6 +24,7 @@ class ReportTransactionsScreen extends StatefulWidget {
     required this.end,
     this.type,
     this.filterId,
+    this.showReviewDone = false,
   }) : super(key: key);
 
   @override
@@ -376,6 +378,14 @@ class _ReportTransactionsScreenState extends State<ReportTransactionsScreen> {
         backgroundColor: cs.primary,
         foregroundColor: Colors.white,
         centerTitle: true,
+        actions: [
+          if (widget.showReviewDone)
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              child: const Text('Done'),
+            ),
+        ],
         title: Text(
           '${widget.label} — Transactions',
           maxLines: 1,

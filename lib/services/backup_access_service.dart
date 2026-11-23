@@ -1,4 +1,5 @@
 import 'account_operations.dart';
+import 'account_session_service.dart';
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'user_api_service.dart';
 
@@ -7,9 +8,10 @@ import 'user_api_service.dart';
 class BackupAccessService {
   static Future<String> requireCloudAccess() {
     return AccountOperations.run(() async {
-    final before = (await Amplify.Auth.getCurrentUser()).userId;
-    final user = await UserApiService.fetchCurrentUser();
-    final after = (await Amplify.Auth.getCurrentUser()).userId;
+    await AccountSessionService.requireOpenedAccount();
+    final before = (await Amplify.Auth.getCurrentUser().timeout(const Duration(seconds: 15))).userId;
+    final user = await UserApiService.fetchCurrentUser().timeout(const Duration(seconds: 35));
+    final after = (await Amplify.Auth.getCurrentUser().timeout(const Duration(seconds: 15))).userId;
     if (before.isEmpty || before != after || user.userId != before) {
       throw StateError('The signed-in account changed. Please try again.');
     }
@@ -29,7 +31,8 @@ class BackupAccessService {
 
   static Future<void> requireSameAccount(String expected) {
     return AccountOperations.run(() async {
-    if ((await Amplify.Auth.getCurrentUser()).userId != expected) {
+    await AccountSessionService.requireOpenedAccount();
+    if ((await Amplify.Auth.getCurrentUser().timeout(const Duration(seconds: 15))).userId != expected) {
       throw StateError('The signed-in account changed. Please try again.');
     }
       });

@@ -1,7 +1,6 @@
 // ignore_for_file: avoid_print, unused_field, prefer_final_fields
 
 import '../services/account_operations.dart';
-import '../widgets/banner_ad_widget.dart';
 // ignore_for_file: use_build_context_synchronously
 
 import 'dart:convert';
@@ -751,8 +750,6 @@ if (_searchQuery.isEmpty) ...[
                     : _buildTransactionSearchResults(accounts),
               ),
               const SizedBox(height: 16),
-              // You can swap BannerAdWidget with NativeAdWidget if you want native ads
-              const BannerAdWidget(),
             ],
           ),
         ),

@@ -140,6 +140,7 @@ Future<void> _mountAccountApp() async {
 
   runApp(
     MultiProvider(
+      key: ValueKey(AccountOperations.generation),
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider<UserSessionController>.value(value: userSession),

@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'dart:convert';
 import 'package:table_calendar/table_calendar.dart';
-import '../widgets/banner_ad_widget.dart';
 import '../utils/root_scaffold.dart';
 import '../services/database_service.dart';
 import '../services/bill_reminder_service.dart';
@@ -875,8 +874,6 @@ centerTitle: true,
     ],
   ),
 ),
-            // The scrolling content (recent transactions, ad, divider) lives
-            // inside the Expanded ListView so the calendar remains fixed.
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _refreshData,
@@ -890,8 +887,6 @@ centerTitle: true,
                   children: [
                     _buildRecentTransactionsCard(),
                     const SizedBox(height: 8),
-                    const BannerAdWidget(),
-                    const SizedBox(height: 12),
                   ],
                 ),
               ),

@@ -18,17 +18,4 @@ static bool isAutomaticRestoreTarget({
   return false;
 }
 
-  static bool _isBlankSeedAccount(Account account) {
-    return account.name.trim().toLowerCase() == 'cash' &&
-        account.type == AccountType.cash &&
-        account.balance == 0 &&
-        account.currency.trim().toUpperCase() == 'USD' &&
-        account.isActive &&
-        (account.description ?? '').trim().isEmpty &&
-        (account.institution ?? '').trim().isEmpty &&
-        (account.accountNumber ?? '').trim().isEmpty &&
-        (account.cardNumber ?? '').trim().isEmpty &&
-        account.availableBalance == null &&
-        (account.customType ?? '').trim().isEmpty;
-  }
 }
