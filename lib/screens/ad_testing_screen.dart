@@ -5,25 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../services/database_service.dart';
-import '../widgets/banner_ad_widget.dart' show useAndroidAdMobTestUnits, useIosAdMobTestUnits;
+import '../services/secure_authorization_service.dart';
+import '../widgets/banner_ad_widget.dart' show adTestingEnabled;
 
 bool get supportsAdTesting =>
+    kDebugMode &&
+    adTestingEnabled &&
+    SecureAuthorizationService.instance.canUseTestingTools &&
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
 
-String _testUnit(
-  String android,
-  String ios,
-  String cashSenseAndroid,
-  String cashSenseIos,
-) {
-  if (defaultTargetPlatform == TargetPlatform.android &&
-      useAndroidAdMobTestUnits) {
-    return 'ca-app-pub-3193820644001678/$cashSenseAndroid';
-  }
-  if (defaultTargetPlatform == TargetPlatform.iOS && useIosAdMobTestUnits) {
-    return 'ca-app-pub-3193820644001678/$cashSenseIos';
+String _testUnit(String android, String ios) {
+  if (!supportsAdTesting) {
+    throw StateError('Ad diagnostics are not authorized.');
   }
   final unit = defaultTargetPlatform == TargetPlatform.android ? android : ios;
   return 'ca-app-pub-3940256099942544/$unit';
@@ -55,10 +50,11 @@ class _AdTestingScreenState extends State<AdTestingScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _plan.addListener(_planChanged);
+    SecureAuthorizationService.instance.addListener(_planChanged);
   }
 
   void _planChanged() {
-    if (_plan.value != 'Free') {
+    if (!supportsAdTesting || _plan.value != 'Free') {
       _request++;
       _clearReadyAd();
       _loading = false;
@@ -76,7 +72,11 @@ class _AdTestingScreenState extends State<AdTestingScreen>
   }
 
   Future<void> _load(_TestFormat format) async {
-    if (_plan.value != 'Free' || _loading || _showing || _readyAd != null) {
+    if (!supportsAdTesting ||
+        _plan.value != 'Free' ||
+        _loading ||
+        _showing ||
+        _readyAd != null) {
       return;
     }
     final request = ++_request;
@@ -95,7 +95,10 @@ class _AdTestingScreenState extends State<AdTestingScreen>
     }
 
     void loaded(AdWithoutView ad) {
-      if (!mounted || request != _request || _plan.value != 'Free') {
+      if (!mounted ||
+          request != _request ||
+          !supportsAdTesting ||
+          _plan.value != 'Free') {
         unawaited(ad.dispose());
         return;
       }
@@ -118,7 +121,7 @@ class _AdTestingScreenState extends State<AdTestingScreen>
       switch (format) {
         case _TestFormat.interstitial:
           await InterstitialAd.load(
-            adUnitId: _testUnit('1033173712', '4411468910', '1329635673', '3834003377'),
+            adUnitId: _testUnit('1033173712', '4411468910'),
             request: const AdRequest(),
             adLoadCallback: InterstitialAdLoadCallback(
               onAdLoaded: loaded,
@@ -127,7 +130,7 @@ class _AdTestingScreenState extends State<AdTestingScreen>
           );
         case _TestFormat.rewarded:
           await RewardedAd.load(
-            adUnitId: _testUnit('5224354917', '1712485313', '3955799015', '1739544263'),
+            adUnitId: _testUnit('5224354917', '1712485313'),
             request: const AdRequest(),
             rewardedAdLoadCallback: RewardedAdLoadCallback(
               onAdLoaded: loaded,
@@ -136,7 +139,7 @@ class _AdTestingScreenState extends State<AdTestingScreen>
           );
         case _TestFormat.appOpen:
           await AppOpenAd.load(
-            adUnitId: _testUnit('9257395921', '5575463023', '2996785614', '1207840036'),
+            adUnitId: _testUnit('9257395921', '5575463023'),
             request: const AdRequest(),
             adLoadCallback: AppOpenAdLoadCallback(
               onAdLoaded: loaded,
@@ -162,6 +165,7 @@ class _AdTestingScreenState extends State<AdTestingScreen>
     final ad = _readyAd;
     if (ad == null ||
         _showing ||
+        !supportsAdTesting ||
         _plan.value != 'Free' ||
         ModalRoute.isCurrentOf(context) != true ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -235,13 +239,14 @@ class _AdTestingScreenState extends State<AdTestingScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _plan.removeListener(_planChanged);
+    SecureAuthorizationService.instance.removeListener(_planChanged);
     _clearReadyAd();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final free = _plan.value == 'Free';
+    final free = supportsAdTesting && _plan.value == 'Free';
     final canLoad = free && !_loading && !_showing && _readyAd == null;
     return Scaffold(
       appBar: AppBar(title: const Text('Ad testing')),
@@ -254,10 +259,10 @@ class _AdTestingScreenState extends State<AdTestingScreen>
           OutlinedButton(
             onPressed: canLoad
                 ? () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const _NativeAdTestScreen(),
-                      ),
-                    )
+                    MaterialPageRoute<void>(
+                      builder: (_) => const _NativeAdTestScreen(),
+                    ),
+                  )
                 : null,
             child: const Text('Test native ad'),
           ),
@@ -277,9 +282,11 @@ class _AdTestingScreenState extends State<AdTestingScreen>
             if (_readyAd is! AppOpenAd)
               FilledButton(
                 onPressed: _showReadyAd,
-                child: Text(_readyAd is RewardedAd
-                    ? 'Watch ad for sample report'
-                    : 'Show test interstitial'),
+                child: Text(
+                  _readyAd is RewardedAd
+                      ? 'Watch ad for sample report'
+                      : 'Show test interstitial',
+                ),
               ),
             TextButton(
               onPressed: () => setState(() {
@@ -309,13 +316,16 @@ class _NativeAdTestScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Native ad test')),
-      body: ValueListenableBuilder<String>(
-        valueListenable: DatabaseService.subscriptionVersion,
-        builder: (context, plan, child) {
-          return plan == 'Free'
-              ? const _NativeAdPreview()
-              : const Center(child: Text('Ads are disabled for this plan.'));
-        },
+      body: ListenableBuilder(
+        listenable: Listenable.merge([
+          DatabaseService.subscriptionVersion,
+          SecureAuthorizationService.instance,
+        ]),
+        builder: (context, child) =>
+            supportsAdTesting &&
+                DatabaseService.subscriptionVersion.value == 'Free'
+            ? const _NativeAdPreview()
+            : const Center(child: Text('Ads are disabled for this plan.')),
       ),
     );
   }
@@ -340,10 +350,13 @@ class _NativeAdPreviewState extends State<_NativeAdPreview> {
   }
 
   Future<void> _load() async {
+    if (!supportsAdTesting || DatabaseService.hasEffectivePremium) return;
     final ad = NativeAd(
-      adUnitId: _testUnit('2247696110', '3986624511', '9262811067', '5478211822'),
+      adUnitId: _testUnit('2247696110', '3986624511'),
       request: const AdRequest(),
-      nativeTemplateStyle: NativeTemplateStyle(templateType: TemplateType.small),
+      nativeTemplateStyle: NativeTemplateStyle(
+        templateType: TemplateType.small,
+      ),
       listener: NativeAdListener(
         onAdLoaded: (ad) {
           if (!mounted || !identical(_ad, ad)) return;
@@ -391,8 +404,7 @@ class _NativeAdPreviewState extends State<_NativeAdPreview> {
       padding: const EdgeInsets.all(16),
       children: [
         Text(_status),
-        if (_loaded)
-          SizedBox(height: 120, child: AdWidget(ad: _ad!)),
+        if (_loaded) SizedBox(height: 120, child: AdWidget(ad: _ad!)),
       ],
     );
   }

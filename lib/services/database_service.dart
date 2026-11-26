@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'paid_entitlement_policy.dart';
+import 'secure_authorization_service.dart';
 import 'account_operations.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'dart:convert';
@@ -24,9 +27,11 @@ class DatabaseService {
 
   static Future<File> getRestoreRecoveryFile() {
     return AccountOperations.run(() async {
-    if (_accountDirectory == null) { throw StateError('Account storage is not configured.'); }
-    return File('$_accountDirectory/$_restoreRecoveryFileName');
-      });
+      if (_accountDirectory == null) {
+        throw StateError('Account storage is not configured.');
+      }
+      return File('$_accountDirectory/$_restoreRecoveryFileName');
+    });
   }
 
   /// Writes a validated local recovery snapshot to persistent storage.
@@ -36,54 +41,54 @@ class DatabaseService {
   /// a cloud restore is allowed to replace local data.
   static Future<void> writeLocalRestoreRecoveryFile() {
     return AccountOperations.run(() async {
-    final recoveryFile = await getRestoreRecoveryFile();
+      final recoveryFile = await getRestoreRecoveryFile();
 
-    // Build and validate the current local financial data.
-    final snapshot = buildLocalRestoreRecoveryData();
+      // Build and validate the current local financial data.
+      final snapshot = buildLocalRestoreRecoveryData();
 
-    final verifiedSnapshot = verifyLocalRestoreRecoveryRoundTrip(snapshot);
+      final verifiedSnapshot = verifyLocalRestoreRecoveryRoundTrip(snapshot);
 
-    final encoded = jsonEncode(verifiedSnapshot);
+      final encoded = jsonEncode(verifiedSnapshot);
 
-    // Write to a temporary file first so an interrupted write
-    // does not leave a partially written recovery file.
-    final temporaryFile = File('${recoveryFile.path}.tmp');
+      // Write to a temporary file first so an interrupted write
+      // does not leave a partially written recovery file.
+      final temporaryFile = File('${recoveryFile.path}.tmp');
 
-    if (await recoveryFile.exists()) {
-      throw const FileSystemException(
-        'An existing recovery file must be resolved before '
-        'creating another one.',
+      if (await recoveryFile.exists()) {
+        throw const FileSystemException(
+          'An existing recovery file must be resolved before '
+          'creating another one.',
+        );
+      }
+
+      // Never reuse a potentially incomplete temporary file.
+      if (await temporaryFile.exists()) {
+        await temporaryFile.delete();
+      }
+
+      await temporaryFile.writeAsString(encoded, flush: true);
+
+      // Verify the saved bytes before promoting the file.
+      final savedContents = await temporaryFile.readAsString();
+
+      if (savedContents != encoded) {
+        throw const FormatException('Recovery file verification failed.');
+      }
+
+      // Rename the completed temporary file into place.
+      await temporaryFile.rename(recoveryFile.path);
+
+      // Verify the final recovery file.
+      final finalContents = await recoveryFile.readAsString();
+
+      if (finalContents != encoded) {
+        throw const FormatException('Final recovery file verification failed.');
+      }
+
+      foundation.debugPrint(
+        'CashSense persistent local recovery file saved successfully.',
       );
-    }
-
-    // Never reuse a potentially incomplete temporary file.
-    if (await temporaryFile.exists()) {
-      await temporaryFile.delete();
-    }
-
-    await temporaryFile.writeAsString(encoded, flush: true);
-
-    // Verify the saved bytes before promoting the file.
-    final savedContents = await temporaryFile.readAsString();
-
-    if (savedContents != encoded) {
-      throw const FormatException('Recovery file verification failed.');
-    }
-
-    // Rename the completed temporary file into place.
-    await temporaryFile.rename(recoveryFile.path);
-
-    // Verify the final recovery file.
-    final finalContents = await recoveryFile.readAsString();
-
-    if (finalContents != encoded) {
-      throw const FormatException('Final recovery file verification failed.');
-    }
-
-    foundation.debugPrint(
-      'CashSense persistent local recovery file saved successfully.',
-    );
-      });
+    });
   }
 
   /// Reads and validates a persistent local recovery snapshot.
@@ -97,68 +102,70 @@ class DatabaseService {
   /// Does not modify Hive or the recovery file.
   static Future<String?> getLocalRestoreRecoveryState() {
     return AccountOperations.run(() async {
-    if (!await hasPendingLocalRestoreRecovery()) {
-      return null;
-    }
+      if (!await hasPendingLocalRestoreRecovery()) {
+        return null;
+      }
 
-    final snapshot = await readLocalRestoreRecoveryFile();
+      final snapshot = await readLocalRestoreRecoveryFile();
 
-    final rawState = snapshot['restoreState'];
+      final rawState = snapshot['restoreState'];
 
-    // Recovery files created before restore-state tracking
-    // are conservatively treated as uncommitted.
-    if (rawState == null) {
-      return 'prepared';
-    }
+      // Recovery files created before restore-state tracking
+      // are conservatively treated as uncommitted.
+      if (rawState == null) {
+        return 'prepared';
+      }
 
-    if (rawState is! String ||
-        !const {'prepared', 'applying', 'committed'}.contains(rawState)) {
-      throw const FormatException('Invalid persistent cloud restore state.');
-    }
+      if (rawState is! String ||
+          !const {'prepared', 'applying', 'committed'}.contains(rawState)) {
+        throw const FormatException('Invalid persistent cloud restore state.');
+      }
 
-    return rawState;
-      });
+      return rawState;
+    });
   }
 
   static Future<Map<String, dynamic>> readLocalRestoreRecoveryFile() {
     return AccountOperations.run(() async {
-    final recoveryFile = await getRestoreRecoveryFile();
+      final recoveryFile = await getRestoreRecoveryFile();
 
-    if (!await recoveryFile.exists()) {
-      throw const FileSystemException('No local restore recovery file exists.');
-    }
+      if (!await recoveryFile.exists()) {
+        throw const FileSystemException(
+          'No local restore recovery file exists.',
+        );
+      }
 
-    final contents = await recoveryFile.readAsString();
+      final contents = await recoveryFile.readAsString();
 
-    if (contents.trim().isEmpty) {
-      throw const FormatException('Local restore recovery file is empty.');
-    }
+      if (contents.trim().isEmpty) {
+        throw const FormatException('Local restore recovery file is empty.');
+      }
 
-    final dynamic decoded;
+      final dynamic decoded;
 
-    try {
-      decoded = jsonDecode(contents);
-    } on FormatException {
-      throw const FormatException(
-        'Local restore recovery file contains invalid JSON.',
+      try {
+        decoded = jsonDecode(contents);
+      } on FormatException {
+        throw const FormatException(
+          'Local restore recovery file contains invalid JSON.',
+        );
+      }
+
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException(
+          'Local restore recovery file has an invalid structure.',
+        );
+      }
+
+      // Validate the snapshot and its financial models.
+      final verifiedSnapshot = verifyLocalRestoreRecoveryRoundTrip(decoded);
+
+      foundation.debugPrint(
+        'CashSense persistent local recovery file validated successfully.',
       );
-    }
 
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException(
-        'Local restore recovery file has an invalid structure.',
-      );
-    }
-
-    // Validate the snapshot and its financial models.
-    final verifiedSnapshot = verifyLocalRestoreRecoveryRoundTrip(decoded);
-
-    foundation.debugPrint(
-      'CashSense persistent local recovery file validated successfully.',
-    );
-
-    return verifiedSnapshot;
-      });
+      return verifiedSnapshot;
+    });
   }
 
   /// Checks whether a persistent local recovery file exists.
@@ -167,10 +174,10 @@ class DatabaseService {
   /// An existing file must be resolved before another restore begins.
   static Future<bool> hasPendingLocalRestoreRecovery() {
     return AccountOperations.run(() async {
-    final recoveryFile = await getRestoreRecoveryFile();
+      final recoveryFile = await getRestoreRecoveryFile();
 
-    return recoveryFile.exists();
-      });
+      return recoveryFile.exists();
+    });
   }
 
   /// Checks whether it is safe to begin a new cloud restore.
@@ -181,26 +188,26 @@ class DatabaseService {
   /// This method does not modify local financial records.
   static Future<void> ensureSafeToBeginCloudRestore() {
     return AccountOperations.run(() async {
-    final hasPendingRecovery = await hasPendingLocalRestoreRecovery();
+      final hasPendingRecovery = await hasPendingLocalRestoreRecovery();
 
-    if (hasPendingRecovery) {
-      throw StateError(
-        'A previous cloud restore recovery file exists. '
-        'The pending recovery must be resolved before '
-        'starting another cloud restore.',
+      if (hasPendingRecovery) {
+        throw StateError(
+          'A previous cloud restore recovery file exists. '
+          'The pending recovery must be resolved before '
+          'starting another cloud restore.',
+        );
+      }
+
+      // Confirm that the current financial data can be
+      // captured and reconstructed before allowing a restore.
+      final snapshot = buildLocalRestoreRecoveryData();
+
+      verifyLocalRestoreRecoveryRoundTrip(snapshot);
+
+      foundation.debugPrint(
+        'CashSense cloud restore preflight safety check passed.',
       );
-    }
-
-    // Confirm that the current financial data can be
-    // captured and reconstructed before allowing a restore.
-    final snapshot = buildLocalRestoreRecoveryData();
-
-    verifyLocalRestoreRecoveryRoundTrip(snapshot);
-
-    foundation.debugPrint(
-      'CashSense cloud restore preflight safety check passed.',
-    );
-      });
+    });
   }
 
   /// Removes a persistent recovery file after a cloud restore
@@ -212,31 +219,31 @@ class DatabaseService {
     required bool restoreVerified,
   }) {
     return AccountOperations.run(() async {
-    if (!restoreVerified) {
-      throw StateError(
-        'Cannot finalize local recovery because the '
-        'cloud restore has not been verified.',
+      if (!restoreVerified) {
+        throw StateError(
+          'Cannot finalize local recovery because the '
+          'cloud restore has not been verified.',
+        );
+      }
+
+      final recoveryFile = await getRestoreRecoveryFile();
+
+      if (!await recoveryFile.exists()) {
+        throw StateError(
+          'Cannot finalize local recovery because '
+          'the recovery file is missing.',
+        );
+      }
+
+      // Ensure the recovery file is valid before removing it.
+      await readLocalRestoreRecoveryFile();
+
+      await recoveryFile.delete();
+
+      foundation.debugPrint(
+        'CashSense local restore recovery finalized successfully.',
       );
-    }
-
-    final recoveryFile = await getRestoreRecoveryFile();
-
-    if (!await recoveryFile.exists()) {
-      throw StateError(
-        'Cannot finalize local recovery because '
-        'the recovery file is missing.',
-      );
-    }
-
-    // Ensure the recovery file is valid before removing it.
-    await readLocalRestoreRecoveryFile();
-
-    await recoveryFile.delete();
-
-    foundation.debugPrint(
-      'CashSense local restore recovery finalized successfully.',
-    );
-      });
+    });
   }
 
   static const String _hideFromCalendarMarker = '__hide_from_calendar__';
@@ -312,27 +319,27 @@ class DatabaseService {
 
   static Future<void> _addDeletedAccountId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedAccountIds();
-    if (!ids.contains(trimmed)) {
-      ids.add(trimmed);
-      await _settingsBox.put(_deletedAccountsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedAccountIds();
+      if (!ids.contains(trimmed)) {
+        ids.add(trimmed);
+        await _settingsBox.put(_deletedAccountsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static Future<void> _removeDeletedAccountId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedAccountIds();
-    if (ids.remove(trimmed)) {
-      await _settingsBox.put(_deletedAccountsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedAccountIds();
+      if (ids.remove(trimmed)) {
+        await _settingsBox.put(_deletedAccountsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static List<String> _getDeletedBillIds() {
@@ -359,27 +366,27 @@ class DatabaseService {
 
   static Future<void> _addDeletedCategoryId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedCategoryIds();
-    if (!ids.contains(trimmed)) {
-      ids.add(trimmed);
-      await _settingsBox.put(_deletedCategoriesKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedCategoryIds();
+      if (!ids.contains(trimmed)) {
+        ids.add(trimmed);
+        await _settingsBox.put(_deletedCategoriesKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static Future<void> _removeDeletedCategoryId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedCategoryIds();
-    if (ids.remove(trimmed)) {
-      await _settingsBox.put(_deletedCategoriesKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedCategoryIds();
+      if (ids.remove(trimmed)) {
+        await _settingsBox.put(_deletedCategoriesKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static List<String> _getDeletedTransactionIds() {
@@ -395,52 +402,52 @@ class DatabaseService {
 
   static Future<void> _addDeletedTransactionId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedTransactionIds();
-    if (!ids.contains(trimmed)) {
-      ids.add(trimmed);
-      await _settingsBox.put(_deletedTransactionsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedTransactionIds();
+      if (!ids.contains(trimmed)) {
+        ids.add(trimmed);
+        await _settingsBox.put(_deletedTransactionsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static Future<void> _removeDeletedTransactionId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedTransactionIds();
-    if (ids.remove(trimmed)) {
-      await _settingsBox.put(_deletedTransactionsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedTransactionIds();
+      if (ids.remove(trimmed)) {
+        await _settingsBox.put(_deletedTransactionsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static Future<void> _addDeletedBillId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedBillIds();
-    if (!ids.contains(trimmed)) {
-      ids.add(trimmed);
-      await _settingsBox.put(_deletedBillsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedBillIds();
+      if (!ids.contains(trimmed)) {
+        ids.add(trimmed);
+        await _settingsBox.put(_deletedBillsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static Future<void> _removeDeletedBillId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getDeletedBillIds();
-    if (ids.remove(trimmed)) {
-      await _settingsBox.put(_deletedBillsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getDeletedBillIds();
+      if (ids.remove(trimmed)) {
+        await _settingsBox.put(_deletedBillsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static List<String> _getLocallyModifiedBillIds() {
@@ -456,27 +463,27 @@ class DatabaseService {
 
   static Future<void> _addLocallyModifiedBillId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getLocallyModifiedBillIds();
-    if (!ids.contains(trimmed)) {
-      ids.add(trimmed);
-      await _settingsBox.put(_locallyModifiedBillsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getLocallyModifiedBillIds();
+      if (!ids.contains(trimmed)) {
+        ids.add(trimmed);
+        await _settingsBox.put(_locallyModifiedBillsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static Future<void> _removeLocallyModifiedBillId(String id) {
     return AccountOperations.run(() async {
-    final trimmed = id.trim();
-    if (trimmed.isEmpty) return;
-    final ids = _getLocallyModifiedBillIds();
-    if (ids.remove(trimmed)) {
-      await _settingsBox.put(_locallyModifiedBillsKey, ids);
-      await _settingsBox.flush();
-    }
-      });
+      final trimmed = id.trim();
+      if (trimmed.isEmpty) return;
+      final ids = _getLocallyModifiedBillIds();
+      if (ids.remove(trimmed)) {
+        await _settingsBox.put(_locallyModifiedBillsKey, ids);
+        await _settingsBox.flush();
+      }
+    });
   }
 
   static Map<String, DateTime> _getBillRecurrenceEndOverrides() {
@@ -505,60 +512,60 @@ class DatabaseService {
     DateTime recurrenceEndDate,
   ) {
     return AccountOperations.run(() async {
-    final id = billId.trim();
-    if (id.isEmpty) return;
-    final current = _getBillRecurrenceEndOverrides();
-    current[id] = DateTime(
-      recurrenceEndDate.year,
-      recurrenceEndDate.month,
-      recurrenceEndDate.day,
-    );
-    final encoded = <String, String>{
-      for (final e in current.entries) e.key: e.value.toIso8601String(),
-    };
-    await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
-    await _settingsBox.flush();
-      });
+      final id = billId.trim();
+      if (id.isEmpty) return;
+      final current = _getBillRecurrenceEndOverrides();
+      current[id] = DateTime(
+        recurrenceEndDate.year,
+        recurrenceEndDate.month,
+        recurrenceEndDate.day,
+      );
+      final encoded = <String, String>{
+        for (final e in current.entries) e.key: e.value.toIso8601String(),
+      };
+      await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
+      await _settingsBox.flush();
+    });
   }
 
   static Future<void> clearBillRecurrenceEndOverride(String billId) {
     return AccountOperations.run(() async {
-    final id = billId.trim();
-    if (id.isEmpty) return;
-    final current = _getBillRecurrenceEndOverrides();
-    if (current.remove(id) == null) return;
-    final encoded = <String, String>{
-      for (final e in current.entries) e.key: e.value.toIso8601String(),
-    };
-    await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
-    await _settingsBox.flush();
-      });
+      final id = billId.trim();
+      if (id.isEmpty) return;
+      final current = _getBillRecurrenceEndOverrides();
+      if (current.remove(id) == null) return;
+      final encoded = <String, String>{
+        for (final e in current.entries) e.key: e.value.toIso8601String(),
+      };
+      await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
+      await _settingsBox.flush();
+    });
   }
 
   static Future<int> clearStaleForeverBillRecurrenceEndOverrides() {
     return AccountOperations.run(() async {
-    final current = _getBillRecurrenceEndOverrides();
-    if (current.isEmpty) return 0;
+      final current = _getBillRecurrenceEndOverrides();
+      if (current.isEmpty) return 0;
 
-    var removed = 0;
-    for (final bill in _billsBox.values) {
-      if (bill.recurrence == Recurrence.none) continue;
-      if (bill.recurrenceEndDate != null) continue;
-      if (current.remove(bill.id) != null) {
-        removed++;
+      var removed = 0;
+      for (final bill in _billsBox.values) {
+        if (bill.recurrence == Recurrence.none) continue;
+        if (bill.recurrenceEndDate != null) continue;
+        if (current.remove(bill.id) != null) {
+          removed++;
+        }
       }
-    }
 
-    if (removed == 0) return 0;
+      if (removed == 0) return 0;
 
-    final encoded = <String, String>{
-      for (final e in current.entries) e.key: e.value.toIso8601String(),
-    };
-    await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
-    await _settingsBox.flush();
-    billsVersion.value++;
-    return removed;
-      });
+      final encoded = <String, String>{
+        for (final e in current.entries) e.key: e.value.toIso8601String(),
+      };
+      await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
+      await _settingsBox.flush();
+      billsVersion.value++;
+      return removed;
+    });
   }
 
   static void _registerAdapterIfNeeded<T>(int typeId, TypeAdapter<T> adapter) {
@@ -591,199 +598,199 @@ class DatabaseService {
 
   static Future<Box<T>> _openTypedBoxWithRecovery<T>(String boxName) {
     return AccountOperations.run(() async {
-    try {
-      if (Hive.isBoxOpen(boxName)) {
-        return Hive.box<T>(boxName);
-      }
+      try {
+        if (Hive.isBoxOpen(boxName)) {
+          return Hive.box<T>(boxName);
+        }
 
-      return await Hive.openBox<T>(boxName);
-    } catch (e, stackTrace) {
-      foundation.debugPrint(
-        'Failed to open Hive box "$boxName". Existing data was preserved: $e',
-      );
-      foundation.debugPrintStack(stackTrace: stackTrace);
-      rethrow;
-    }
-      });
+        return await Hive.openBox<T>(boxName);
+      } catch (e, stackTrace) {
+        foundation.debugPrint(
+          'Failed to open Hive box "$boxName". Existing data was preserved: $e',
+        );
+        foundation.debugPrintStack(stackTrace: stackTrace);
+        rethrow;
+      }
+    });
   }
 
   static Future<Box> _openBoxWithRecovery(String boxName) {
     return AccountOperations.run(() async {
-    try {
-      if (Hive.isBoxOpen(boxName)) {
-        return Hive.box(boxName);
-      }
+      try {
+        if (Hive.isBoxOpen(boxName)) {
+          return Hive.box(boxName);
+        }
 
-      return await Hive.openBox(boxName);
-    } catch (e, stackTrace) {
-      foundation.debugPrint(
-        'Failed to open Hive box "$boxName". Existing data was preserved: $e',
-      );
-      foundation.debugPrintStack(stackTrace: stackTrace);
-      rethrow;
-    }
-      });
+        return await Hive.openBox(boxName);
+      } catch (e, stackTrace) {
+        foundation.debugPrint(
+          'Failed to open Hive box "$boxName". Existing data was preserved: $e',
+        );
+        foundation.debugPrintStack(stackTrace: stackTrace);
+        rethrow;
+      }
+    });
   }
 
   /// Returns the transfer category, creating it if it doesn't exist.
   static Future<Category> getOrCreateTransferCategory() {
     return AccountOperations.run(() async {
-    // Try to find an existing transfer category (case-insensitive)
-    final existing = getAllCategories().firstWhere(
-      (c) => c.name.trim().toLowerCase() == 'transfer',
-      orElse: () => Category(
+      // Try to find an existing transfer category (case-insensitive)
+      final existing = getAllCategories().firstWhere(
+        (c) => c.name.trim().toLowerCase() == 'transfer',
+        orElse: () => Category(
+          name: 'Transfer',
+          iconCodePoint: '0xe5c8', // Icons.swap_horiz
+          colorValue: '0xFF607D8B',
+          isDefault: true,
+          type:
+              CategoryType.expense, // Could be expense or a new type if needed
+        ),
+      );
+      if (existing.id.isNotEmpty && getCategoryById(existing.id) != null) {
+        return existing;
+      }
+      // If not found, add it
+      final transferCat = Category(
         name: 'Transfer',
         iconCodePoint: '0xe5c8', // Icons.swap_horiz
         colorValue: '0xFF607D8B',
         isDefault: true,
-        type: CategoryType.expense, // Could be expense or a new type if needed
-      ),
-    );
-    if (existing.id.isNotEmpty && getCategoryById(existing.id) != null) {
-      return existing;
-    }
-    // If not found, add it
-    final transferCat = Category(
-      name: 'Transfer',
-      iconCodePoint: '0xe5c8', // Icons.swap_horiz
-      colorValue: '0xFF607D8B',
-      isDefault: true,
-      type: CategoryType.expense,
-    );
-    await addCategory(transferCat);
-    return transferCat;
-      });
+        type: CategoryType.expense,
+      );
+      await addCategory(transferCat);
+      return transferCat;
+    });
   }
 
   // Update all transactions, bills, etc. that reference a category when the category is edited
   static Future<void> updateCategoryReferences(Category updatedCategory) {
     return AccountOperations.run(() async {
-    final normalizedName = updatedCategory.name.trim();
+      final normalizedName = updatedCategory.name.trim();
 
-    final txs = getAllTransactions()
-        .where((t) => t.categoryId == updatedCategory.id)
-        .toList();
-    var updatedCount = 0;
-    for (final tx in txs) {
-      if ((tx.categoryName ?? '').trim() == normalizedName) continue;
-      final updated = tx.copyWith(
-        categoryId: updatedCategory.id,
-        categoryName: normalizedName,
-        updatedAt: DateTime.now(),
-      );
-      await _transactionBox.put(updated.id, updated);
-      updatedCount++;
-    }
+      final txs = getAllTransactions()
+          .where((t) => t.categoryId == updatedCategory.id)
+          .toList();
+      var updatedCount = 0;
+      for (final tx in txs) {
+        if ((tx.categoryName ?? '').trim() == normalizedName) continue;
+        final updated = tx.copyWith(
+          categoryId: updatedCategory.id,
+          categoryName: normalizedName,
+          updatedAt: DateTime.now(),
+        );
+        await _transactionBox.put(updated.id, updated);
+        updatedCount++;
+      }
 
-    if (updatedCount > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
+      if (updatedCount > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
+      }
 
-    // Bills reference categoryId directly; no denormalized name to rewrite.
-    // Keep existing IDs unchanged so all bill/category lookups stay consistent.
-      });
+      // Bills reference categoryId directly; no denormalized name to rewrite.
+      // Keep existing IDs unchanged so all bill/category lookups stay consistent.
+    });
   }
 
   // Update all transactions, bills, etc. that reference a payee/payer when edited
-  static Future<void> updatePayeeReferences(
-    Map<String, dynamic> updatedPayee,
-  ) {
+  static Future<void> updatePayeeReferences(Map<String, dynamic> updatedPayee) {
     return AccountOperations.run(() async {
-    final payeeId = (updatedPayee['id'] ?? '').toString().trim();
-    if (payeeId.isEmpty) return;
+      final payeeId = (updatedPayee['id'] ?? '').toString().trim();
+      if (payeeId.isEmpty) return;
 
-    final updatedName = (updatedPayee['name'] ?? '').toString().trim();
-    final updatedType = (updatedPayee['type'] ?? '')
-        .toString()
-        .trim()
-        .toLowerCase();
-    final rawCategoryId = updatedPayee['categoryId']?.toString().trim();
-    final updatedCategoryId =
-        (rawCategoryId == null ||
-            rawCategoryId.isEmpty ||
-            rawCategoryId.toLowerCase() == 'null')
-        ? null
-        : rawCategoryId;
-    final updatedCategoryName = updatedCategoryId == null
-        ? null
-        : getCategoryById(updatedCategoryId)?.name;
+      final updatedName = (updatedPayee['name'] ?? '').toString().trim();
+      final updatedType = (updatedPayee['type'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+      final rawCategoryId = updatedPayee['categoryId']?.toString().trim();
+      final updatedCategoryId =
+          (rawCategoryId == null ||
+              rawCategoryId.isEmpty ||
+              rawCategoryId.toLowerCase() == 'null')
+          ? null
+          : rawCategoryId;
+      final updatedCategoryName = updatedCategoryId == null
+          ? null
+          : getCategoryById(updatedCategoryId)?.name;
 
-    final txs = getAllTransactions()
-        .where((t) => t.payeeId == payeeId || t.payerId == payeeId)
-        .toList();
-    var transactionsUpdated = 0;
-    for (final tx in txs) {
-      final bool matchesPayee = tx.payeeId == payeeId;
-      final bool matchesPayer = tx.payerId == payeeId;
+      final txs = getAllTransactions()
+          .where((t) => t.payeeId == payeeId || t.payerId == payeeId)
+          .toList();
+      var transactionsUpdated = 0;
+      for (final tx in txs) {
+        final bool matchesPayee = tx.payeeId == payeeId;
+        final bool matchesPayer = tx.payerId == payeeId;
 
-      String? nextPayeeName = tx.payeeName;
-      String? nextPayerName = tx.payerName;
-      if (updatedName.isNotEmpty) {
-        if (matchesPayee) nextPayeeName = updatedName;
-        if (matchesPayer) nextPayerName = updatedName;
+        String? nextPayeeName = tx.payeeName;
+        String? nextPayerName = tx.payerName;
+        if (updatedName.isNotEmpty) {
+          if (matchesPayee) nextPayeeName = updatedName;
+          if (matchesPayer) nextPayerName = updatedName;
+        }
+
+        String nextCategoryId = tx.categoryId;
+        String? nextCategoryName = tx.categoryName;
+        if (updatedCategoryId != null) {
+          nextCategoryId = updatedCategoryId;
+          nextCategoryName = updatedCategoryName;
+        }
+
+        final samePayeeName = (nextPayeeName ?? '') == (tx.payeeName ?? '');
+        final samePayerName = (nextPayerName ?? '') == (tx.payerName ?? '');
+        final sameCategoryId = nextCategoryId == tx.categoryId;
+        final sameCategoryName =
+            (nextCategoryName ?? '') == (tx.categoryName ?? '');
+        if (samePayeeName &&
+            samePayerName &&
+            sameCategoryId &&
+            sameCategoryName) {
+          continue;
+        }
+
+        final updated = tx.copyWith(
+          payeeName: nextPayeeName,
+          payerName: nextPayerName,
+          categoryId: nextCategoryId,
+          categoryName: nextCategoryName,
+          updatedAt: DateTime.now(),
+        );
+        await _transactionBox.put(updated.id, updated);
+        transactionsUpdated++;
       }
 
-      String nextCategoryId = tx.categoryId;
-      String? nextCategoryName = tx.categoryName;
-      if (updatedCategoryId != null) {
-        nextCategoryId = updatedCategoryId;
-        nextCategoryName = updatedCategoryName;
+      if (transactionsUpdated > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
       }
 
-      final samePayeeName = (nextPayeeName ?? '') == (tx.payeeName ?? '');
-      final samePayerName = (nextPayerName ?? '') == (tx.payerName ?? '');
-      final sameCategoryId = nextCategoryId == tx.categoryId;
-      final sameCategoryName =
-          (nextCategoryName ?? '') == (tx.categoryName ?? '');
-      if (samePayeeName &&
-          samePayerName &&
-          sameCategoryId &&
-          sameCategoryName) {
-        continue;
+      final bills = getAllBills().where((b) => b.payeeId == payeeId).toList();
+      var billsUpdated = 0;
+      for (final bill in bills) {
+        final nextBillType = updatedType == 'payer'
+            ? BillType.income
+            : updatedType == 'payee'
+            ? BillType.expense
+            : bill.type;
+        final nextBillCategoryId = updatedCategoryId ?? bill.categoryId;
+        if (nextBillType == bill.type &&
+            nextBillCategoryId == bill.categoryId) {
+          continue;
+        }
+        final updated = bill.copyWith(
+          type: nextBillType,
+          categoryId: nextBillCategoryId,
+        );
+        await _billsBox.put(updated.id, updated);
+        billsUpdated++;
       }
 
-      final updated = tx.copyWith(
-        payeeName: nextPayeeName,
-        payerName: nextPayerName,
-        categoryId: nextCategoryId,
-        categoryName: nextCategoryName,
-        updatedAt: DateTime.now(),
-      );
-      await _transactionBox.put(updated.id, updated);
-      transactionsUpdated++;
-    }
-
-    if (transactionsUpdated > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
-
-    final bills = getAllBills().where((b) => b.payeeId == payeeId).toList();
-    var billsUpdated = 0;
-    for (final bill in bills) {
-      final nextBillType = updatedType == 'payer'
-          ? BillType.income
-          : updatedType == 'payee'
-          ? BillType.expense
-          : bill.type;
-      final nextBillCategoryId = updatedCategoryId ?? bill.categoryId;
-      if (nextBillType == bill.type && nextBillCategoryId == bill.categoryId) {
-        continue;
+      if (billsUpdated > 0) {
+        await _billsBox.flush();
+        billsVersion.value++;
       }
-      final updated = bill.copyWith(
-        type: nextBillType,
-        categoryId: nextBillCategoryId,
-      );
-      await _billsBox.put(updated.id, updated);
-      billsUpdated++;
-    }
-
-    if (billsUpdated > 0) {
-      await _billsBox.flush();
-      billsVersion.value++;
-    }
-      });
+    });
   }
 
   // ...existing code...
@@ -815,21 +822,216 @@ class DatabaseService {
   static final foundation.ValueNotifier<String> subscriptionVersion =
       foundation.ValueNotifier<String>('Free');
 
-  static Future<bool> _safeAwsCall(
-    Future<void> Function() task,
-    String label,
-  ) {
-    return AccountOperations.run(() async {
-    if (!CloudSyncPolicy.syncUserFinanceDataToAws) return true;
-    if (!AwsApiService.isConfigured) return true;
-    try {
-      await task();
-      return true;
-    } catch (e) {
-      foundation.debugPrint('AWS sync failed ($label): $e');
-      return false;
+  // Never restore a paid entitlement from Hive or a financial backup.
+  static PaidEntitlement? _verifiedPaid;
+  static String? _paidAccountId;
+  static int _paidRequest = 0;
+  static bool _paidRefreshing = false;
+  static Timer? _paidTimer;
+  static final Stopwatch _paidLease = Stopwatch();
+  static final Stopwatch _paidAttempt = Stopwatch();
+  static const _paidMaximumLease = Duration(seconds: 120);
+  static Duration _paidLeaseLimit = Duration.zero;
+  static Duration _profileLeaseLimit = Duration.zero;
+  static DateTime? _profileWallDeadline;
+  static bool _guestAdsAllowed = false;
+  static final foundation.ValueNotifier<bool> adEligibility =
+      foundation.ValueNotifier<bool>(false);
+  static bool _subscriptionListenerAttached = false;
+
+  static int get _unixNow => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  static String get paidSubscriptionPlan {
+    final paid = _verifiedPaid;
+    final access = SecureAuthorizationService.instance;
+    if (paid == null ||
+        !_paidLease.isRunning ||
+        _paidLease.elapsed >= _paidLeaseLimit ||
+        _profileWallDeadline == null ||
+        !DateTime.now().isBefore(_profileWallDeadline!) ||
+        !paid.permits(
+          now: _unixNow,
+          sandboxAuthorized:
+              access.userId == _paidAccountId && access.canUseTestingTools,
+        )) {
+      return 'Free';
     }
+    return paid.plan;
+  }
+
+  static bool get hasDeveloperPremium =>
+      _subscriptionListenerAttached &&
+      _paidAccountId != null &&
+      SecureAuthorizationService.instance.userId == _paidAccountId &&
+      SecureAuthorizationService.instance.developerAuthorized;
+
+  static bool get hasEffectivePremium =>
+      hasDeveloperPremium || paidSubscriptionPlan != 'Free';
+
+  static bool get adsAllowed {
+    if (!_subscriptionListenerAttached || hasEffectivePremium) return false;
+    if (_guestAdsAllowed && _paidAccountId == null) return true;
+    final access = SecureAuthorizationService.instance;
+    return _paidAccountId != null &&
+        access.userId == _paidAccountId &&
+        access.hasValidLease &&
+        _paidLease.isRunning &&
+        _paidLease.elapsed < _profileLeaseLimit &&
+        _profileWallDeadline != null &&
+        DateTime.now().isBefore(_profileWallDeadline!) &&
+        _verifiedPaid == null;
+  }
+
+  static void _refreshEffectiveSubscription() {
+    subscriptionVersion.value = !_subscriptionListenerAttached
+        ? 'Free'
+        : hasDeveloperPremium
+        ? 'Developer'
+        : paidSubscriptionPlan;
+    adEligibility.value = adsAllowed;
+  }
+
+  static void recheckMembershipClock() => _refreshEffectiveSubscription();
+
+  static void _attachSubscriptionListener() {
+    if (!_subscriptionListenerAttached) {
+      SecureAuthorizationService.instance.addListener(
+        _refreshEffectiveSubscription,
+      );
+      _subscriptionListenerAttached = true;
+    }
+    _refreshEffectiveSubscription();
+  }
+
+  static void stopPaidVerification() {
+    _paidRequest++;
+    _paidAccountId = null;
+    _guestAdsAllowed = false;
+    _paidRefreshing = false;
+    _verifiedPaid = null;
+    _paidTimer?.cancel();
+    _paidTimer = null;
+    _paidLease
+      ..stop()
+      ..reset();
+    _paidAttempt
+      ..stop()
+      ..reset();
+    _paidLeaseLimit = Duration.zero;
+    _profileLeaseLimit = Duration.zero;
+    _profileWallDeadline = null;
+    _refreshEffectiveSubscription();
+  }
+
+  static void confirmGuestAdsEligibility() {
+    stopPaidVerification();
+    _guestAdsAllowed = true;
+    _refreshEffectiveSubscription();
+  }
+
+  static void startPaidVerification(String accountId) {
+    if (!_subscriptionListenerAttached || accountId.isEmpty) return;
+    if (_paidAccountId == accountId) return;
+    stopPaidVerification();
+    _paidAccountId = accountId;
+    _refreshEffectiveSubscription();
+    AccountOperations.outsideLease(() {
+      _paidTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        _refreshEffectiveSubscription();
+        if (!_paidRefreshing &&
+            !AccountOperations.paused &&
+            (!_paidAttempt.isRunning ||
+                _paidAttempt.elapsed >= const Duration(seconds: 45))) {
+          unawaited(refreshPaidEntitlement(accountId));
+        }
       });
+    });
+  }
+
+  /// Returns a fresh profile only for the still-open authenticated account.
+  static Future<Map<String, dynamic>?> refreshPaidEntitlement(
+    String accountId,
+  ) async {
+    if (!_subscriptionListenerAttached ||
+        _paidAccountId != accountId ||
+        AccountOperations.paused ||
+        AwsApiService.isBillingStaging) {
+      return null;
+    }
+    final request = ++_paidRequest;
+    final generation = AccountOperations.generation;
+    final clock = Stopwatch()..start();
+    _paidRefreshing = true;
+    _paidAttempt
+      ..reset()
+      ..start();
+    bool current() =>
+        request == _paidRequest &&
+        _paidAccountId == accountId &&
+        generation == AccountOperations.generation &&
+        !AccountOperations.paused &&
+        _subscriptionListenerAttached;
+    try {
+      final profile = await AwsApiService.fetchBillingProfile(
+        expectedUserId: accountId,
+      ).timeout(const Duration(seconds: 40));
+      if (!current()) return null;
+      _verifiedPaid = PaidEntitlement.fromProfile(
+        profile,
+        accountId: accountId,
+        now: _unixNow,
+      );
+      final paid = _verifiedPaid;
+      final remaining = paid == null
+          ? Duration.zero
+          : Duration(seconds: paid.until - _unixNow);
+      final cap = remaining < _paidMaximumLease ? remaining : _paidMaximumLease;
+      _paidLeaseLimit = cap - clock.elapsed;
+      // A confirmed null is Free. A missing/malformed field is unknown,
+      // so do not serve ads based on an obsolete or invalid profile.
+      final validProfile =
+          profile.containsKey('paidEntitlement') &&
+          (profile['paidEntitlement'] == null || paid != null);
+      _profileLeaseLimit = validProfile
+          ? _paidMaximumLease - clock.elapsed
+          : Duration.zero;
+      _profileWallDeadline = DateTime.now().add(_profileLeaseLimit);
+      _paidLease
+        ..reset()
+        ..start();
+      _refreshEffectiveSubscription();
+      return profile;
+    } catch (_) {
+      // Network failure cannot extend an existing verification lease.
+      if (current()) _refreshEffectiveSubscription();
+      return null;
+    } finally {
+      if (request == _paidRequest) _paidRefreshing = false;
+    }
+  }
+
+  static void _detachSubscriptionListener() {
+    if (_subscriptionListenerAttached) {
+      SecureAuthorizationService.instance.removeListener(
+        _refreshEffectiveSubscription,
+      );
+    }
+    _subscriptionListenerAttached = false;
+    stopPaidVerification();
+  }
+
+  static Future<bool> _safeAwsCall(Future<void> Function() task, String label) {
+    return AccountOperations.run(() async {
+      if (!CloudSyncPolicy.syncUserFinanceDataToAws) return true;
+      if (!AwsApiService.isConfigured) return true;
+      try {
+        await task();
+        return true;
+      } catch (e) {
+        foundation.debugPrint('AWS sync failed ($label): $e');
+        return false;
+      }
+    });
   }
 
   static bool _isBillTransactionTypeMismatch(Object error) {
@@ -844,44 +1046,46 @@ class DatabaseService {
 
   static Future<void> _reopenCoreBoxes() {
     return AccountOperations.run(() async {
-    _registerHiveAdapters();
-    try {
-      if (Hive.isBoxOpen(_transactionBoxName)) {
-        await Hive.box(_transactionBoxName).close();
-      }
-    } catch (_) {}
-    try {
-      if (Hive.isBoxOpen(_billsBoxName)) {
-        await Hive.box(_billsBoxName).close();
-      }
-    } catch (_) {}
+      _registerHiveAdapters();
+      try {
+        if (Hive.isBoxOpen(_transactionBoxName)) {
+          await Hive.box(_transactionBoxName).close();
+        }
+      } catch (_) {}
+      try {
+        if (Hive.isBoxOpen(_billsBoxName)) {
+          await Hive.box(_billsBoxName).close();
+        }
+      } catch (_) {}
 
-    _transactionBox = await _openTypedBoxWithRecovery<Transaction>(
-      _transactionBoxName,
-    );
-    _billsBox = await _openTypedBoxWithRecovery<Bill>(_billsBoxName);
-      });
+      _transactionBox = await _openTypedBoxWithRecovery<Transaction>(
+        _transactionBoxName,
+      );
+      _billsBox = await _openTypedBoxWithRecovery<Bill>(_billsBoxName);
+    });
   }
 
   static Future<void> _reopenCategoryAndTransactionBoxes() {
     return AccountOperations.run(() async {
-    _registerHiveAdapters();
-    try {
-      if (Hive.isBoxOpen(_categoryBoxName)) {
-        await Hive.box(_categoryBoxName).close();
-      }
-    } catch (_) {}
-    try {
-      if (Hive.isBoxOpen(_transactionBoxName)) {
-        await Hive.box(_transactionBoxName).close();
-      }
-    } catch (_) {}
+      _registerHiveAdapters();
+      try {
+        if (Hive.isBoxOpen(_categoryBoxName)) {
+          await Hive.box(_categoryBoxName).close();
+        }
+      } catch (_) {}
+      try {
+        if (Hive.isBoxOpen(_transactionBoxName)) {
+          await Hive.box(_transactionBoxName).close();
+        }
+      } catch (_) {}
 
-    _categoryBox = await _openTypedBoxWithRecovery<Category>(_categoryBoxName);
-    _transactionBox = await _openTypedBoxWithRecovery<Transaction>(
-      _transactionBoxName,
-    );
-      });
+      _categoryBox = await _openTypedBoxWithRecovery<Category>(
+        _categoryBoxName,
+      );
+      _transactionBox = await _openTypedBoxWithRecovery<Transaction>(
+        _transactionBoxName,
+      );
+    });
   }
 
   // Bill operations
@@ -890,34 +1094,34 @@ class DatabaseService {
     List<ReminderOffset>? reminderOffsets,
   }) {
     return AccountOperations.run(() async {
-    try {
-      await _billsBox.put(bill.id, bill);
-      await _billsBox.flush();
-    } catch (e) {
-      if (_isBillTransactionTypeMismatch(e)) {
-        await _reopenCoreBoxes();
+      try {
         await _billsBox.put(bill.id, bill);
         await _billsBox.flush();
-      } else {
-        rethrow;
+      } catch (e) {
+        if (_isBillTransactionTypeMismatch(e)) {
+          await _reopenCoreBoxes();
+          await _billsBox.put(bill.id, bill);
+          await _billsBox.flush();
+        } else {
+          rethrow;
+        }
       }
-    }
-    await _removeDeletedBillId(bill.id);
-    await clearBillRecurrenceEndOverride(bill.id);
-    billsVersion.value++;
-    final synced = await _safeAwsCall(
-      () => AwsApiService.createBill(
-        bill,
-        reminderOffsets: reminderOffsets ?? _selectedReminderOffsetsForApi(),
-      ),
-      'create bill',
-    );
-    if (synced) {
-      await _removeLocallyModifiedBillId(bill.id);
-    } else {
-      await _addLocallyModifiedBillId(bill.id);
-    }
-      });
+      await _removeDeletedBillId(bill.id);
+      await clearBillRecurrenceEndOverride(bill.id);
+      billsVersion.value++;
+      final synced = await _safeAwsCall(
+        () => AwsApiService.createBill(
+          bill,
+          reminderOffsets: reminderOffsets ?? _selectedReminderOffsetsForApi(),
+        ),
+        'create bill',
+      );
+      if (synced) {
+        await _removeLocallyModifiedBillId(bill.id);
+      } else {
+        await _addLocallyModifiedBillId(bill.id);
+      }
+    });
   }
 
   // Per-occurrence bill status helpers
@@ -936,40 +1140,40 @@ class DatabaseService {
     PaymentStatus status,
   ) {
     return AccountOperations.run(() async {
-    final key = _occurrenceKey(billId, date);
-    await _billOccurrenceBox.put(key, {
-      'isPaid': isPaid,
-      'paymentStatus': status.index,
-    });
-    await _billOccurrenceBox.flush();
-    // Notify UI that bills have changed so calendars refresh
-    billsVersion.value++;
+      final key = _occurrenceKey(billId, date);
+      await _billOccurrenceBox.put(key, {
+        'isPaid': isPaid,
+        'paymentStatus': status.index,
       });
+      await _billOccurrenceBox.flush();
+      // Notify UI that bills have changed so calendars refresh
+      billsVersion.value++;
+    });
   }
 
   /// Remove all persisted per-occurrence statuses for a bill.
   /// Useful when bill amount or recurrence changes so stale paid flags do not linger.
   static Future<void> clearBillOccurrenceStatusesForBill(String billId) {
     return AccountOperations.run(() async {
-    final id = billId.trim();
-    if (id.isEmpty) return;
-    try {
-      final keysToRemove = <dynamic>[];
-      for (final key in _billOccurrenceBox.keys) {
-        try {
-          if (key is String && key.startsWith('${id}_')) {
-            keysToRemove.add(key);
-          }
-        } catch (_) {}
-      }
-      if (keysToRemove.isEmpty) return;
-      for (final key in keysToRemove) {
-        await _billOccurrenceBox.delete(key);
-      }
-      await _billOccurrenceBox.flush();
-      billsVersion.value++;
-    } catch (_) {}
-      });
+      final id = billId.trim();
+      if (id.isEmpty) return;
+      try {
+        final keysToRemove = <dynamic>[];
+        for (final key in _billOccurrenceBox.keys) {
+          try {
+            if (key is String && key.startsWith('${id}_')) {
+              keysToRemove.add(key);
+            }
+          } catch (_) {}
+        }
+        if (keysToRemove.isEmpty) return;
+        for (final key in keysToRemove) {
+          await _billOccurrenceBox.delete(key);
+        }
+        await _billOccurrenceBox.flush();
+        billsVersion.value++;
+      } catch (_) {}
+    });
   }
 
   /// Return occurrence-level status if present. Null if no persisted occurrence record exists.
@@ -1003,82 +1207,84 @@ class DatabaseService {
     List<ReminderOffset>? reminderOffsets,
   }) {
     return AccountOperations.run(() async {
-    try {
-      await _billsBox.put(bill.id, bill);
-      await _billsBox.flush();
-    } catch (e) {
-      if (_isBillTransactionTypeMismatch(e)) {
-        await _reopenCoreBoxes();
+      try {
         await _billsBox.put(bill.id, bill);
         await _billsBox.flush();
-      } else {
-        rethrow;
+      } catch (e) {
+        if (_isBillTransactionTypeMismatch(e)) {
+          await _reopenCoreBoxes();
+          await _billsBox.put(bill.id, bill);
+          await _billsBox.flush();
+        } else {
+          rethrow;
+        }
       }
-    }
-    await _removeDeletedBillId(bill.id);
-    await clearBillRecurrenceEndOverride(bill.id);
-    billsVersion.value++;
-    final synced = await _safeAwsCall(
-      () => AwsApiService.updateBill(
-        bill,
-        reminderOffsets: reminderOffsets ?? _selectedReminderOffsetsForApi(),
-      ),
-      'update bill',
-    );
-    if (!synced) {
-      await _addLocallyModifiedBillId(bill.id);
-    }
-      });
+      await _removeDeletedBillId(bill.id);
+      await clearBillRecurrenceEndOverride(bill.id);
+      billsVersion.value++;
+      final synced = await _safeAwsCall(
+        () => AwsApiService.updateBill(
+          bill,
+          reminderOffsets: reminderOffsets ?? _selectedReminderOffsetsForApi(),
+        ),
+        'update bill',
+      );
+      if (!synced) {
+        await _addLocallyModifiedBillId(bill.id);
+      }
+    });
   }
 
   static Future<void> deleteBill(String id) {
     return AccountOperations.run(() async {
-    await _addDeletedBillId(id);
-    await clearBillRecurrenceEndOverride(id);
-    // Remove any per-occurrence status entries for this bill
-    try {
-      final keysToRemove = <dynamic>[];
-      for (final key in _billOccurrenceBox.keys) {
-        try {
-          if (key is String && key.startsWith('${id}_')) keysToRemove.add(key);
-        } catch (_) {}
-      }
-      for (final k in keysToRemove) {
-        await _billOccurrenceBox.delete(k);
-      }
-      await _billOccurrenceBox.flush();
-    } catch (_) {}
+      await _addDeletedBillId(id);
+      await clearBillRecurrenceEndOverride(id);
+      // Remove any per-occurrence status entries for this bill
+      try {
+        final keysToRemove = <dynamic>[];
+        for (final key in _billOccurrenceBox.keys) {
+          try {
+            if (key is String && key.startsWith('${id}_')) {
+              keysToRemove.add(key);
+            }
+          } catch (_) {}
+        }
+        for (final k in keysToRemove) {
+          await _billOccurrenceBox.delete(k);
+        }
+        await _billOccurrenceBox.flush();
+      } catch (_) {}
 
-    // Delete any transactions that were recorded as payments for this bill.
-    // This keeps the transaction list and payment history in sync when a
-    // bill is removed. We also attempt to remove them from the hidden
-    // transaction list so there are no dangling references.
-    try {
-      final related = _transactionBox.values
-          .where((t) => t.billId == id)
-          .toList();
-      for (final tx in related) {
-        try {
-          await removeHiddenTransactionId(tx.id);
-        } catch (_) {}
-        await _addDeletedTransactionId(tx.id);
-        await _transactionBox.delete(tx.id);
-      }
-      await _transactionBox.flush();
-      // Notify transaction listeners that multiple items may have been removed
-      transactionsVersion.value++;
-    } catch (_) {}
+      // Delete any transactions that were recorded as payments for this bill.
+      // This keeps the transaction list and payment history in sync when a
+      // bill is removed. We also attempt to remove them from the hidden
+      // transaction list so there are no dangling references.
+      try {
+        final related = _transactionBox.values
+            .where((t) => t.billId == id)
+            .toList();
+        for (final tx in related) {
+          try {
+            await removeHiddenTransactionId(tx.id);
+          } catch (_) {}
+          await _addDeletedTransactionId(tx.id);
+          await _transactionBox.delete(tx.id);
+        }
+        await _transactionBox.flush();
+        // Notify transaction listeners that multiple items may have been removed
+        transactionsVersion.value++;
+      } catch (_) {}
 
-    // Finally delete the bill itself
-    await _billsBox.delete(id);
-    await _billsBox.flush();
-    billsVersion.value++;
-    await _safeAwsCall(
-      () => AwsApiService.deleteNotificationSchedulesForBill(id),
-      'delete bill notification schedules',
-    );
-    await _safeAwsCall(() => AwsApiService.deleteBill(id), 'delete bill');
-      });
+      // Finally delete the bill itself
+      await _billsBox.delete(id);
+      await _billsBox.flush();
+      billsVersion.value++;
+      await _safeAwsCall(
+        () => AwsApiService.deleteNotificationSchedulesForBill(id),
+        'delete bill notification schedules',
+      );
+      await _safeAwsCall(() => AwsApiService.deleteBill(id), 'delete bill');
+    });
   }
 
   static List<Bill> getAllBills() {
@@ -1088,31 +1294,31 @@ class DatabaseService {
 
   static Future<void> syncLocallyModifiedBills() {
     return AccountOperations.run(() async {
-    if (!AwsApiService.isConfigured) return;
-    final ids = _getLocallyModifiedBillIds();
-    if (ids.isEmpty) return;
+      if (!AwsApiService.isConfigured) return;
+      final ids = _getLocallyModifiedBillIds();
+      if (ids.isEmpty) return;
 
-    for (final id in List<String>.from(ids)) {
-      final bill = _billsBox.get(id);
-      if (bill == null) {
-        await _removeLocallyModifiedBillId(id);
-        continue;
-      }
+      for (final id in List<String>.from(ids)) {
+        final bill = _billsBox.get(id);
+        if (bill == null) {
+          await _removeLocallyModifiedBillId(id);
+          continue;
+        }
 
-      final synced = await _safeAwsCall(
-        () => AwsApiService.updateBill(
-          bill,
-          reminderOffsets: _selectedReminderOffsetsForApi(),
-        ),
-        'retry bill update',
-      );
-      if (synced) {
-        // Keep the local edit marked until the next remote hydrate confirms the
-        // server copy has caught up. Otherwise a stale remote fetch can
-        // overwrite the freshly edited local bill on app restart.
+        final synced = await _safeAwsCall(
+          () => AwsApiService.updateBill(
+            bill,
+            reminderOffsets: _selectedReminderOffsetsForApi(),
+          ),
+          'retry bill update',
+        );
+        if (synced) {
+          // Keep the local edit marked until the next remote hydrate confirms the
+          // server copy has caught up. Otherwise a stale remote fetch can
+          // overwrite the freshly edited local bill on app restart.
+        }
       }
-    }
-      });
+    });
   }
 
   static bool _billMatches(Bill a, Bill b) {
@@ -1151,186 +1357,186 @@ class DatabaseService {
   // Transaction operations
   static Future<void> addTransaction(Transaction transaction) {
     return AccountOperations.run(() async {
-    await _transactionBox.put(transaction.id, transaction);
-    // Ensure the transaction box is flushed so UI/readers see the new transaction
-    // immediately and any persistence occurs if the app exits.
-    await _transactionBox.flush();
-    await _removeDeletedTransactionId(transaction.id);
-    transactionsVersion.value++;
-    await _safeAwsCall(
-      () => AwsApiService.createTransaction(transaction),
-      'create transaction',
-    );
-      });
+      await _transactionBox.put(transaction.id, transaction);
+      // Ensure the transaction box is flushed so UI/readers see the new transaction
+      // immediately and any persistence occurs if the app exits.
+      await _transactionBox.flush();
+      await _removeDeletedTransactionId(transaction.id);
+      transactionsVersion.value++;
+      await _safeAwsCall(
+        () => AwsApiService.createTransaction(transaction),
+        'create transaction',
+      );
+    });
   }
 
   static Future<void> updateTransaction(Transaction transaction) {
     return AccountOperations.run(() async {
-    final toPersist = transaction.copyWith(updatedAt: DateTime.now());
-    // Capture previous value so we can update occurrence status if bill linkage
-    // changed or if amount/date was edited.
-    final Transaction? previous = _transactionBox.get(transaction.id);
+      final toPersist = transaction.copyWith(updatedAt: DateTime.now());
+      // Capture previous value so we can update occurrence status if bill linkage
+      // changed or if amount/date was edited.
+      final Transaction? previous = _transactionBox.get(transaction.id);
 
-    await _transactionBox.put(toPersist.id, toPersist);
-    // Ensure the transaction box is flushed so readers (UI/listeners)
-    // observe the updated value when transactionsVersion is incremented.
-    await _transactionBox.flush();
-    await _removeDeletedTransactionId(toPersist.id);
-    transactionsVersion.value++;
-    await _safeAwsCall(
-      () => AwsApiService.updateTransaction(toPersist),
-      'update transaction',
-    );
+      await _transactionBox.put(toPersist.id, toPersist);
+      // Ensure the transaction box is flushed so readers (UI/listeners)
+      // observe the updated value when transactionsVersion is incremented.
+      await _transactionBox.flush();
+      await _removeDeletedTransactionId(toPersist.id);
+      transactionsVersion.value++;
+      await _safeAwsCall(
+        () => AwsApiService.updateTransaction(toPersist),
+        'update transaction',
+      );
 
-    // Keep bill occurrence paid/partial/unpaid state synchronized whenever a
-    // linked payment transaction is edited from any screen.
-    try {
-      final affectedBillIds = <String>{};
-      if (previous?.billId != null && previous!.billId!.isNotEmpty) {
-        affectedBillIds.add(previous.billId!);
-      }
-      if (toPersist.billId != null && toPersist.billId!.isNotEmpty) {
-        affectedBillIds.add(toPersist.billId!);
-      }
+      // Keep bill occurrence paid/partial/unpaid state synchronized whenever a
+      // linked payment transaction is edited from any screen.
+      try {
+        final affectedBillIds = <String>{};
+        if (previous?.billId != null && previous!.billId!.isNotEmpty) {
+          affectedBillIds.add(previous.billId!);
+        }
+        if (toPersist.billId != null && toPersist.billId!.isNotEmpty) {
+          affectedBillIds.add(toPersist.billId!);
+        }
 
-      for (final billId in affectedBillIds) {
-        final bill = _billsBox.get(billId);
-        if (bill == null) continue;
+        for (final billId in affectedBillIds) {
+          final bill = _billsBox.get(billId);
+          if (bill == null) continue;
 
-        final allTx = getAllTransactions();
-        final occDates = <DateTime>{};
+          final allTx = getAllTransactions();
+          final occDates = <DateTime>{};
 
-        void addDatesFromText(String? text) {
-          if (text == null || text.trim().isEmpty) return;
-          final raw = text.trim();
-          final matches = <String>{};
-          final longMatch = RegExp(
-            r'(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])/\d{4}',
-          ).allMatches(raw);
-          for (final match in longMatch) {
-            matches.add(match.group(0)!);
-          }
-          final shortMatch = RegExp(
-            r'(0?[1-9]|1[0-2])/(0?[1-9]|[12][0-9]|3[01])/\d{2}',
-          ).allMatches(raw);
-          for (final match in shortMatch) {
-            matches.add(match.group(0)!);
-          }
-          for (final token in matches) {
-            try {
-              final parsed = DateFormat('MM/dd/yyyy').parseLoose(token);
-              occDates.add(DateTime(parsed.year, parsed.month, parsed.day));
-            } catch (_) {
+          void addDatesFromText(String? text) {
+            if (text == null || text.trim().isEmpty) return;
+            final raw = text.trim();
+            final matches = <String>{};
+            final longMatch = RegExp(
+              r'(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])/\d{4}',
+            ).allMatches(raw);
+            for (final match in longMatch) {
+              matches.add(match.group(0)!);
+            }
+            final shortMatch = RegExp(
+              r'(0?[1-9]|1[0-2])/(0?[1-9]|[12][0-9]|3[01])/\d{2}',
+            ).allMatches(raw);
+            for (final match in shortMatch) {
+              matches.add(match.group(0)!);
+            }
+            for (final token in matches) {
               try {
-                final parsed = DateFormat('MM/dd/yy').parseLoose(token);
+                final parsed = DateFormat('MM/dd/yyyy').parseLoose(token);
                 occDates.add(DateTime(parsed.year, parsed.month, parsed.day));
-              } catch (_) {}
+              } catch (_) {
+                try {
+                  final parsed = DateFormat('MM/dd/yy').parseLoose(token);
+                  occDates.add(DateTime(parsed.year, parsed.month, parsed.day));
+                } catch (_) {}
+              }
             }
           }
-        }
 
-        void addOccSeed(
-          DateTime? occDate,
-          DateTime? date,
-          String? description,
-          String? paymentFor,
-        ) {
-          if (occDate != null) {
-            occDates.add(DateTime(occDate.year, occDate.month, occDate.day));
-            return;
+          void addOccSeed(
+            DateTime? occDate,
+            DateTime? date,
+            String? description,
+            String? paymentFor,
+          ) {
+            if (occDate != null) {
+              occDates.add(DateTime(occDate.year, occDate.month, occDate.day));
+              return;
+            }
+            if (date != null) {
+              occDates.add(DateTime(date.year, date.month, date.day));
+              return;
+            }
+            addDatesFromText(description);
+            addDatesFromText(paymentFor);
           }
-          if (date != null) {
-            occDates.add(DateTime(date.year, date.month, date.day));
-            return;
-          }
-          addDatesFromText(description);
-          addDatesFromText(paymentFor);
-        }
 
-        if (previous?.billId == billId) {
-          addOccSeed(
-            previous!.occurrenceDate,
-            previous.date,
-            previous.description,
-            previous.paymentFor,
-          );
-        }
-        if (toPersist.billId == billId) {
-          addOccSeed(
-            toPersist.occurrenceDate,
-            toPersist.date,
-            toPersist.description,
-            toPersist.paymentFor,
-          );
-        }
-
-        for (final t in allTx) {
-          if (t.billId != billId) continue;
-          if (t.occurrenceDate != null) {
-            occDates.add(
-              DateTime(
-                t.occurrenceDate!.year,
-                t.occurrenceDate!.month,
-                t.occurrenceDate!.day,
-              ),
+          if (previous?.billId == billId) {
+            addOccSeed(
+              previous!.occurrenceDate,
+              previous.date,
+              previous.description,
+              previous.paymentFor,
             );
-          } else {
-            occDates.add(DateTime(t.date.year, t.date.month, t.date.day));
           }
-        }
-
-        for (final occ in occDates) {
-          final occDateStr = DateFormat('MM/dd/yyyy').format(occ);
-          final occDateShort = DateFormat('MM/dd/yy').format(occ);
-          double totalPaid = 0.0;
+          if (toPersist.billId == billId) {
+            addOccSeed(
+              toPersist.occurrenceDate,
+              toPersist.date,
+              toPersist.description,
+              toPersist.paymentFor,
+            );
+          }
 
           for (final t in allTx) {
             if (t.billId != billId) continue;
-            final matchesOccurrence = (t.occurrenceDate != null)
-                ? (t.occurrenceDate!.year == occ.year &&
-                      t.occurrenceDate!.month == occ.month &&
-                      t.occurrenceDate!.day == occ.day)
-                : ((t.date.year == occ.year &&
-                          t.date.month == occ.month &&
-                          t.date.day == occ.day) ||
-                      t.description.contains(occDateStr) ||
-                      t.description.contains(occDateShort) ||
-                      (t.paymentFor ?? '').contains(occDateStr) ||
-                      (t.paymentFor ?? '').contains(occDateShort));
-            if (!matchesOccurrence) continue;
-
-            if (bill.type == BillType.expense) {
-              totalPaid += (t.type == TransactionType.expense)
-                  ? t.amount
-                  : -t.amount;
+            if (t.occurrenceDate != null) {
+              occDates.add(
+                DateTime(
+                  t.occurrenceDate!.year,
+                  t.occurrenceDate!.month,
+                  t.occurrenceDate!.day,
+                ),
+              );
             } else {
-              totalPaid += (t.type == TransactionType.income)
-                  ? t.amount
-                  : -t.amount;
+              occDates.add(DateTime(t.date.year, t.date.month, t.date.day));
             }
           }
 
-          PaymentStatus newStatus;
-          if (totalPaid <= 0) {
-            newStatus = PaymentStatus.unpaid;
-          } else if (totalPaid >= (bill.amount - 0.01)) {
-            newStatus = PaymentStatus.paid;
-          } else {
-            newStatus = PaymentStatus.partial;
-          }
+          for (final occ in occDates) {
+            final occDateStr = DateFormat('MM/dd/yyyy').format(occ);
+            final occDateShort = DateFormat('MM/dd/yy').format(occ);
+            double totalPaid = 0.0;
 
-          await setBillOccurrenceStatus(
-            billId,
-            occ,
-            newStatus == PaymentStatus.paid,
-            newStatus,
-          );
+            for (final t in allTx) {
+              if (t.billId != billId) continue;
+              final matchesOccurrence = (t.occurrenceDate != null)
+                  ? (t.occurrenceDate!.year == occ.year &&
+                        t.occurrenceDate!.month == occ.month &&
+                        t.occurrenceDate!.day == occ.day)
+                  : ((t.date.year == occ.year &&
+                            t.date.month == occ.month &&
+                            t.date.day == occ.day) ||
+                        t.description.contains(occDateStr) ||
+                        t.description.contains(occDateShort) ||
+                        (t.paymentFor ?? '').contains(occDateStr) ||
+                        (t.paymentFor ?? '').contains(occDateShort));
+              if (!matchesOccurrence) continue;
+
+              if (bill.type == BillType.expense) {
+                totalPaid += (t.type == TransactionType.expense)
+                    ? t.amount
+                    : -t.amount;
+              } else {
+                totalPaid += (t.type == TransactionType.income)
+                    ? t.amount
+                    : -t.amount;
+              }
+            }
+
+            PaymentStatus newStatus;
+            if (totalPaid <= 0) {
+              newStatus = PaymentStatus.unpaid;
+            } else if (totalPaid >= (bill.amount - 0.01)) {
+              newStatus = PaymentStatus.paid;
+            } else {
+              newStatus = PaymentStatus.partial;
+            }
+
+            await setBillOccurrenceStatus(
+              billId,
+              occ,
+              newStatus == PaymentStatus.paid,
+              newStatus,
+            );
+          }
         }
+      } catch (_) {
+        // Non-critical: do not block transaction edits if status sync fails.
       }
-    } catch (_) {
-      // Non-critical: do not block transaction edits if status sync fails.
-    }
-      });
+    });
   }
 
   /// One-time best-effort migration for legacy account-context transactions.
@@ -1343,91 +1549,89 @@ class DatabaseService {
     bool force = false,
   }) {
     return AccountOperations.run(() async {
-    final alreadyMigrated =
-        getSetting<bool>(_legacyAccountCalendarMigrationKey, false) ?? false;
-    if (!force && alreadyMigrated) return 0;
+      final alreadyMigrated =
+          getSetting<bool>(_legacyAccountCalendarMigrationKey, false) ?? false;
+      if (!force && alreadyMigrated) return 0;
 
-    int updatedCount = 0;
-    for (final tx in _transactionBox.values) {
-      if (tx.hideFromCalendarDashboard == true) continue;
-      if (tx.billId != null && tx.billId!.isNotEmpty) continue;
+      int updatedCount = 0;
+      for (final tx in _transactionBox.values) {
+        if (tx.hideFromCalendarDashboard == true) continue;
+        if (tx.billId != null && tx.billId!.isNotEmpty) continue;
 
-      final note = tx.note ?? '';
-      final lowerNote = note.toLowerCase();
-      final looksLikeAccountContext =
-          lowerNote.contains('account:') ||
-          note.contains(_hideFromCalendarMarker);
-      if (!looksLikeAccountContext) continue;
+        final note = tx.note ?? '';
+        final lowerNote = note.toLowerCase();
+        final looksLikeAccountContext =
+            lowerNote.contains('account:') ||
+            note.contains(_hideFromCalendarMarker);
+        if (!looksLikeAccountContext) continue;
 
-      final nextNote = note.contains(_hideFromCalendarMarker)
-          ? note
-          : (note.trim().isEmpty
-                ? _hideFromCalendarMarker
-                : '$note $_hideFromCalendarMarker');
+        final nextNote = note.contains(_hideFromCalendarMarker)
+            ? note
+            : (note.trim().isEmpty
+                  ? _hideFromCalendarMarker
+                  : '$note $_hideFromCalendarMarker');
 
-      final updated = tx.copyWith(
-        hideFromCalendarDashboard: true,
-        note: nextNote,
-        updatedAt: DateTime.now(),
-      );
+        final updated = tx.copyWith(
+          hideFromCalendarDashboard: true,
+          note: nextNote,
+          updatedAt: DateTime.now(),
+        );
 
-      await _transactionBox.put(updated.id, updated);
-      updatedCount++;
-    }
+        await _transactionBox.put(updated.id, updated);
+        updatedCount++;
+      }
 
-    if (updatedCount > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
+      if (updatedCount > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
+      }
 
-    if (!force) {
-      await setSetting(_legacyAccountCalendarMigrationKey, true);
-    }
-    return updatedCount;
-      });
+      if (!force) {
+        await setSetting(_legacyAccountCalendarMigrationKey, true);
+      }
+      return updatedCount;
+    });
   }
 
   /// Force-hide all non-bill transactions for a specific account from the
   /// dashboard calendar/list. This is used as a targeted repair for account-
   /// scoped transaction flows where older entries may have been saved before
   /// hide markers were consistently applied.
-  static Future<int> hideTransactionsForAccountFromDashboard(
-    String accountId,
-  ) {
+  static Future<int> hideTransactionsForAccountFromDashboard(String accountId) {
     return AccountOperations.run(() async {
-    final normalized = accountId.trim();
-    if (normalized.isEmpty) return 0;
+      final normalized = accountId.trim();
+      if (normalized.isEmpty) return 0;
 
-    int updatedCount = 0;
-    for (final tx in _transactionBox.values) {
-      if ((tx.accountId ?? '').trim() != normalized) continue;
-      if (tx.billId != null && tx.billId!.isNotEmpty) continue;
-      if (tx.hideFromCalendarDashboard == true) continue;
+      int updatedCount = 0;
+      for (final tx in _transactionBox.values) {
+        if ((tx.accountId ?? '').trim() != normalized) continue;
+        if (tx.billId != null && tx.billId!.isNotEmpty) continue;
+        if (tx.hideFromCalendarDashboard == true) continue;
 
-      final note = tx.note ?? '';
-      final nextNote = note.contains(_hideFromCalendarMarker)
-          ? note
-          : (note.trim().isEmpty
-                ? _hideFromCalendarMarker
-                : '$note $_hideFromCalendarMarker');
+        final note = tx.note ?? '';
+        final nextNote = note.contains(_hideFromCalendarMarker)
+            ? note
+            : (note.trim().isEmpty
+                  ? _hideFromCalendarMarker
+                  : '$note $_hideFromCalendarMarker');
 
-      await _transactionBox.put(
-        tx.id,
-        tx.copyWith(
-          hideFromCalendarDashboard: true,
-          note: nextNote,
-          updatedAt: DateTime.now(),
-        ),
-      );
-      updatedCount++;
-    }
+        await _transactionBox.put(
+          tx.id,
+          tx.copyWith(
+            hideFromCalendarDashboard: true,
+            note: nextNote,
+            updatedAt: DateTime.now(),
+          ),
+        );
+        updatedCount++;
+      }
 
-    if (updatedCount > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
-    return updatedCount;
-      });
+      if (updatedCount > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
+      }
+      return updatedCount;
+    });
   }
 
   static bool _looksLikeOpaqueId(String value) {
@@ -1494,94 +1698,92 @@ class DatabaseService {
 
   /// One-time backfill for legacy payment transactions so [Transaction.paymentFor]
   /// is available for historical entries.
-  static Future<int> migrateLegacyTransactionPaymentFor({
-    bool force = false,
-  }) {
+  static Future<int> migrateLegacyTransactionPaymentFor({bool force = false}) {
     return AccountOperations.run(() async {
-    final alreadyMigrated =
-        getSetting<bool>(_legacyPaymentForMigrationKey, false) ?? false;
-    if (!force && alreadyMigrated) return 0;
+      final alreadyMigrated =
+          getSetting<bool>(_legacyPaymentForMigrationKey, false) ?? false;
+      if (!force && alreadyMigrated) return 0;
 
-    final contacts = getAllPayees();
-    int updatedCount = 0;
+      final contacts = getAllPayees();
+      int updatedCount = 0;
 
-    for (final tx in _transactionBox.values) {
-      final existing = (tx.paymentFor ?? '').trim();
-      if (existing.isNotEmpty) continue;
+      for (final tx in _transactionBox.values) {
+        final existing = (tx.paymentFor ?? '').trim();
+        if (existing.isNotEmpty) continue;
 
-      final hasPaymentDescription = tx.description
-          .trim()
-          .toLowerCase()
-          .startsWith('payment for ');
-      final hasBillLink = tx.billId != null && tx.billId!.trim().isNotEmpty;
-      if (!hasPaymentDescription && !hasBillLink) continue;
+        final hasPaymentDescription = tx.description
+            .trim()
+            .toLowerCase()
+            .startsWith('payment for ');
+        final hasBillLink = tx.billId != null && tx.billId!.trim().isNotEmpty;
+        if (!hasPaymentDescription && !hasBillLink) continue;
 
-      final DateTime baseDate =
-          tx.occurrenceDate ??
-          _extractDateFromPaymentDescription(tx.description) ??
-          tx.date;
-      final dateText = DateFormat('MM/dd/yy').format(baseDate);
+        final DateTime baseDate =
+            tx.occurrenceDate ??
+            _extractDateFromPaymentDescription(tx.description) ??
+            tx.date;
+        final dateText = DateFormat('MM/dd/yy').format(baseDate);
 
-      String counterparty = (tx.payeeName ?? '').trim();
-      if (counterparty.isEmpty) {
-        counterparty = (tx.payerName ?? '').trim();
-      }
+        String counterparty = (tx.payeeName ?? '').trim();
+        if (counterparty.isEmpty) {
+          counterparty = (tx.payerName ?? '').trim();
+        }
 
-      if (counterparty.isEmpty) {
-        final contactId = (tx.payeeId ?? tx.payerId ?? '').trim();
-        if (contactId.isNotEmpty) {
-          final match = contacts.where(
-            (c) => (c['id'] ?? '').toString().trim() == contactId,
-          );
-          if (match.isNotEmpty) {
-            counterparty = (match.first['name'] ?? '').toString().trim();
+        if (counterparty.isEmpty) {
+          final contactId = (tx.payeeId ?? tx.payerId ?? '').trim();
+          if (contactId.isNotEmpty) {
+            final match = contacts.where(
+              (c) => (c['id'] ?? '').toString().trim() == contactId,
+            );
+            if (match.isNotEmpty) {
+              counterparty = (match.first['name'] ?? '').toString().trim();
+            }
           }
         }
-      }
 
-      if (counterparty.isEmpty) {
-        counterparty =
-            _extractCounterpartyFromPaymentDescription(tx.description) ??
-            'Unknown';
-      }
+        if (counterparty.isEmpty) {
+          counterparty =
+              _extractCounterpartyFromPaymentDescription(tx.description) ??
+              'Unknown';
+        }
 
-      String category = (tx.categoryName ?? '').trim();
-      if (category.isEmpty || _looksLikeOpaqueId(category)) {
-        final categoryId = tx.categoryId.trim();
-        if (categoryId.isNotEmpty) {
-          final cat = _categoryBox.get(categoryId);
-          final catName = (cat?.name ?? '').trim();
-          if (catName.isNotEmpty && !_looksLikeOpaqueId(catName)) {
-            category = catName;
+        String category = (tx.categoryName ?? '').trim();
+        if (category.isEmpty || _looksLikeOpaqueId(category)) {
+          final categoryId = tx.categoryId.trim();
+          if (categoryId.isNotEmpty) {
+            final cat = _categoryBox.get(categoryId);
+            final catName = (cat?.name ?? '').trim();
+            if (catName.isNotEmpty && !_looksLikeOpaqueId(catName)) {
+              category = catName;
+            }
           }
         }
+        if (category.isEmpty) {
+          category = 'Uncategorized';
+        }
+
+        final paymentFor = '$dateText $counterparty $category'
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (paymentFor.isEmpty) continue;
+
+        await _transactionBox.put(
+          tx.id,
+          tx.copyWith(paymentFor: paymentFor, updatedAt: DateTime.now()),
+        );
+        updatedCount++;
       }
-      if (category.isEmpty) {
-        category = 'Uncategorized';
+
+      if (updatedCount > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
       }
 
-      final paymentFor = '$dateText $counterparty $category'
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-      if (paymentFor.isEmpty) continue;
-
-      await _transactionBox.put(
-        tx.id,
-        tx.copyWith(paymentFor: paymentFor, updatedAt: DateTime.now()),
-      );
-      updatedCount++;
-    }
-
-    if (updatedCount > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
-
-    if (!force) {
-      await setSetting(_legacyPaymentForMigrationKey, true);
-    }
-    return updatedCount;
-      });
+      if (!force) {
+        await setSetting(_legacyPaymentForMigrationKey, true);
+      }
+      return updatedCount;
+    });
   }
 
   /// One-time best-effort migration to ensure transactions display category
@@ -1590,54 +1792,57 @@ class DatabaseService {
     bool force = false,
   }) {
     return AccountOperations.run(() async {
-    final alreadyMigrated =
-        getSetting<bool>(_legacyCategoryNameMigrationKey, false) ?? false;
-    if (!force && alreadyMigrated) return 0;
+      final alreadyMigrated =
+          getSetting<bool>(_legacyCategoryNameMigrationKey, false) ?? false;
+      if (!force && alreadyMigrated) return 0;
 
-    int updatedCount = 0;
-    for (final tx in _transactionBox.values) {
-      final existingName = (tx.categoryName ?? '').trim();
-      final hasFriendlyName =
-          existingName.isNotEmpty && !_looksLikeOpaqueId(existingName);
-      if (hasFriendlyName) continue;
+      int updatedCount = 0;
+      for (final tx in _transactionBox.values) {
+        final existingName = (tx.categoryName ?? '').trim();
+        final hasFriendlyName =
+            existingName.isNotEmpty && !_looksLikeOpaqueId(existingName);
+        if (hasFriendlyName) continue;
 
-      String? nextCategoryName;
-      final categoryId = tx.categoryId.trim();
-      if (categoryId.isNotEmpty) {
-        final cat = _categoryBox.get(categoryId);
-        final candidate = (cat?.name ?? '').trim();
-        if (candidate.isNotEmpty && !_looksLikeOpaqueId(candidate)) {
-          nextCategoryName = candidate;
+        String? nextCategoryName;
+        final categoryId = tx.categoryId.trim();
+        if (categoryId.isNotEmpty) {
+          final cat = _categoryBox.get(categoryId);
+          final candidate = (cat?.name ?? '').trim();
+          if (candidate.isNotEmpty && !_looksLikeOpaqueId(candidate)) {
+            nextCategoryName = candidate;
+          }
         }
+
+        if (nextCategoryName == null &&
+            existingName.isNotEmpty &&
+            _looksLikeOpaqueId(existingName)) {
+          nextCategoryName = 'Unknown Category';
+        }
+
+        if (nextCategoryName == null || nextCategoryName == existingName) {
+          continue;
+        }
+
+        await _transactionBox.put(
+          tx.id,
+          tx.copyWith(
+            categoryName: nextCategoryName,
+            updatedAt: DateTime.now(),
+          ),
+        );
+        updatedCount++;
       }
 
-      if (nextCategoryName == null &&
-          existingName.isNotEmpty &&
-          _looksLikeOpaqueId(existingName)) {
-        nextCategoryName = 'Unknown Category';
+      if (updatedCount > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
       }
 
-      if (nextCategoryName == null || nextCategoryName == existingName) {
-        continue;
+      if (!force) {
+        await setSetting(_legacyCategoryNameMigrationKey, true);
       }
-
-      await _transactionBox.put(
-        tx.id,
-        tx.copyWith(categoryName: nextCategoryName, updatedAt: DateTime.now()),
-      );
-      updatedCount++;
-    }
-
-    if (updatedCount > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
-
-    if (!force) {
-      await setSetting(_legacyCategoryNameMigrationKey, true);
-    }
-    return updatedCount;
-      });
+      return updatedCount;
+    });
   }
 
   /// One-time best-effort migration to repair legacy transaction category
@@ -1652,86 +1857,88 @@ class DatabaseService {
     bool force = false,
   }) {
     return AccountOperations.run(() async {
-    final alreadyMigrated =
-        getSetting<bool>(_legacyCategoryResolutionMigrationKey, false) ?? false;
-    if (!force && alreadyMigrated) return 0;
+      final alreadyMigrated =
+          getSetting<bool>(_legacyCategoryResolutionMigrationKey, false) ??
+          false;
+      if (!force && alreadyMigrated) return 0;
 
-    int updatedCount = 0;
-    final categories = _categoryBox.values.toList();
-    final nameToCategory = <String, Category>{};
-    for (final c in categories) {
-      final key = c.name.trim().toLowerCase();
-      if (key.isNotEmpty) {
-        nameToCategory.putIfAbsent(key, () => c);
-      }
-    }
-
-    for (final tx in _transactionBox.values) {
-      final originalId = tx.categoryId;
-      final originalName = tx.categoryName;
-
-      String resolvedId = originalId.trim();
-      String? resolvedName = originalName?.trim();
-      if (resolvedName != null && resolvedName.isEmpty) resolvedName = null;
-
-      Category? resolvedCategory;
-      if (resolvedId.isNotEmpty) {
-        resolvedCategory = _categoryBox.get(resolvedId);
-      }
-
-      // If the saved categoryName is actually an ID, resolve it.
-      if (resolvedCategory == null &&
-          resolvedName != null &&
-          _looksLikeOpaqueId(resolvedName)) {
-        final byNameAsId = _categoryBox.get(resolvedName);
-        if (byNameAsId != null) {
-          resolvedCategory = byNameAsId;
-          resolvedId = byNameAsId.id;
-          resolvedName = byNameAsId.name;
+      int updatedCount = 0;
+      final categories = _categoryBox.values.toList();
+      final nameToCategory = <String, Category>{};
+      for (final c in categories) {
+        final key = c.name.trim().toLowerCase();
+        if (key.isNotEmpty) {
+          nameToCategory.putIfAbsent(key, () => c);
         }
       }
 
-      // If ID is invalid/missing, try to resolve by friendly categoryName.
-      if (resolvedCategory == null && resolvedName != null) {
-        final byFriendlyName = nameToCategory[resolvedName.toLowerCase()];
-        if (byFriendlyName != null) {
-          resolvedCategory = byFriendlyName;
-          resolvedId = byFriendlyName.id;
-          resolvedName = byFriendlyName.name;
+      for (final tx in _transactionBox.values) {
+        final originalId = tx.categoryId;
+        final originalName = tx.categoryName;
+
+        String resolvedId = originalId.trim();
+        String? resolvedName = originalName?.trim();
+        if (resolvedName != null && resolvedName.isEmpty) resolvedName = null;
+
+        Category? resolvedCategory;
+        if (resolvedId.isNotEmpty) {
+          resolvedCategory = _categoryBox.get(resolvedId);
         }
+
+        // If the saved categoryName is actually an ID, resolve it.
+        if (resolvedCategory == null &&
+            resolvedName != null &&
+            _looksLikeOpaqueId(resolvedName)) {
+          final byNameAsId = _categoryBox.get(resolvedName);
+          if (byNameAsId != null) {
+            resolvedCategory = byNameAsId;
+            resolvedId = byNameAsId.id;
+            resolvedName = byNameAsId.name;
+          }
+        }
+
+        // If ID is invalid/missing, try to resolve by friendly categoryName.
+        if (resolvedCategory == null && resolvedName != null) {
+          final byFriendlyName = nameToCategory[resolvedName.toLowerCase()];
+          if (byFriendlyName != null) {
+            resolvedCategory = byFriendlyName;
+            resolvedId = byFriendlyName.id;
+            resolvedName = byFriendlyName.name;
+          }
+        }
+
+        // If we have a valid category, ensure display name matches latest name.
+        if (resolvedCategory != null) {
+          resolvedId = resolvedCategory.id;
+          resolvedName = resolvedCategory.name;
+        }
+
+        final idChanged = resolvedId != originalId;
+        final nameChanged =
+            (resolvedName ?? '') != ((originalName ?? '').trim());
+        if (!idChanged && !nameChanged) continue;
+
+        await _transactionBox.put(
+          tx.id,
+          tx.copyWith(
+            categoryId: resolvedId,
+            categoryName: resolvedName,
+            updatedAt: DateTime.now(),
+          ),
+        );
+        updatedCount++;
       }
 
-      // If we have a valid category, ensure display name matches latest name.
-      if (resolvedCategory != null) {
-        resolvedId = resolvedCategory.id;
-        resolvedName = resolvedCategory.name;
+      if (updatedCount > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
       }
 
-      final idChanged = resolvedId != originalId;
-      final nameChanged = (resolvedName ?? '') != ((originalName ?? '').trim());
-      if (!idChanged && !nameChanged) continue;
-
-      await _transactionBox.put(
-        tx.id,
-        tx.copyWith(
-          categoryId: resolvedId,
-          categoryName: resolvedName,
-          updatedAt: DateTime.now(),
-        ),
-      );
-      updatedCount++;
-    }
-
-    if (updatedCount > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
-
-    if (!force) {
-      await setSetting(_legacyCategoryResolutionMigrationKey, true);
-    }
-    return updatedCount;
-      });
+      if (!force) {
+        await setSetting(_legacyCategoryResolutionMigrationKey, true);
+      }
+      return updatedCount;
+    });
   }
 
   static DateTime? _earliestDate(DateTime? a, DateTime? b) {
@@ -2003,390 +2210,391 @@ class DatabaseService {
     bool force = false,
   }) {
     return AccountOperations.run(() async {
-    final alreadyMigrated =
-        getSetting<bool>(_legacyRecurringSplitOverlapMigrationKey, false) ??
-        false;
-    if (!force && alreadyMigrated) return 0;
+      final alreadyMigrated =
+          getSetting<bool>(_legacyRecurringSplitOverlapMigrationKey, false) ??
+          false;
+      if (!force && alreadyMigrated) return 0;
 
-    final overrides = _getBillRecurrenceEndOverrides();
-    final recurringBills = _billsBox.values
-        .where((b) => b.recurrence != Recurrence.none)
-        .toList();
-    final grouped = <String, List<Bill>>{};
-    for (final bill in recurringBills) {
-      if ((bill.description ?? '').trim().isEmpty) continue;
-      final signature = _recurringBillSignature(bill);
-      grouped.putIfAbsent(signature, () => <Bill>[]).add(bill);
-    }
-
-    int updatedCount = 0;
-
-    for (final entry in grouped.entries) {
-      final bills = entry.value..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-      if (bills.length < 2) continue;
-
-      for (int i = 0; i < bills.length - 1; i++) {
-        var older = bills[i];
-        final newer = bills[i + 1];
-
-        final newerStart = DateTime(
-          newer.dueDate.year,
-          newer.dueDate.month,
-          newer.dueDate.day,
-        );
-        final olderEffectiveEnd = _earliestDate(
-          overrides[older.id],
-          older.recurrenceEndDate,
-        );
-
-        if (!_billOccursOnDate(
-          older,
-          newerStart,
-          effectiveEndDate: olderEffectiveEnd,
-        )) {
-          continue;
-        }
-
-        final cutoff = _addCalendarDays(newerStart, -1);
-        final normalizedCutoff = DateTime(
-          cutoff.year,
-          cutoff.month,
-          cutoff.day,
-        );
-        final normalizedOlderEnd = olderEffectiveEnd == null
-            ? null
-            : DateTime(
-                olderEffectiveEnd.year,
-                olderEffectiveEnd.month,
-                olderEffectiveEnd.day,
-              );
-
-        if (normalizedOlderEnd != null &&
-            !normalizedOlderEnd.isAfter(normalizedCutoff)) {
-          continue;
-        }
-
-        if (older.recurrenceEndDate == null ||
-            older.recurrenceEndDate!.isAfter(normalizedCutoff)) {
-          older = older.copyWith(recurrenceEndDate: normalizedCutoff);
-          await _billsBox.put(older.id, older);
-          bills[i] = older;
-          updatedCount++;
-        }
-
-        overrides[older.id] = normalizedCutoff;
+      final overrides = _getBillRecurrenceEndOverrides();
+      final recurringBills = _billsBox.values
+          .where((b) => b.recurrence != Recurrence.none)
+          .toList();
+      final grouped = <String, List<Bill>>{};
+      for (final bill in recurringBills) {
+        if ((bill.description ?? '').trim().isEmpty) continue;
+        final signature = _recurringBillSignature(bill);
+        grouped.putIfAbsent(signature, () => <Bill>[]).add(bill);
       }
-    }
 
-    if (updatedCount > 0) {
-      await _billsBox.flush();
-      billsVersion.value++;
-    }
+      int updatedCount = 0;
 
-    final encoded = <String, String>{
-      for (final e in overrides.entries) e.key: e.value.toIso8601String(),
-    };
-    await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
-    await _settingsBox.flush();
+      for (final entry in grouped.entries) {
+        final bills = entry.value
+          ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+        if (bills.length < 2) continue;
 
-    if (!force) {
-      await setSetting(_legacyRecurringSplitOverlapMigrationKey, true);
-    }
-    return updatedCount;
-      });
+        for (int i = 0; i < bills.length - 1; i++) {
+          var older = bills[i];
+          final newer = bills[i + 1];
+
+          final newerStart = DateTime(
+            newer.dueDate.year,
+            newer.dueDate.month,
+            newer.dueDate.day,
+          );
+          final olderEffectiveEnd = _earliestDate(
+            overrides[older.id],
+            older.recurrenceEndDate,
+          );
+
+          if (!_billOccursOnDate(
+            older,
+            newerStart,
+            effectiveEndDate: olderEffectiveEnd,
+          )) {
+            continue;
+          }
+
+          final cutoff = _addCalendarDays(newerStart, -1);
+          final normalizedCutoff = DateTime(
+            cutoff.year,
+            cutoff.month,
+            cutoff.day,
+          );
+          final normalizedOlderEnd = olderEffectiveEnd == null
+              ? null
+              : DateTime(
+                  olderEffectiveEnd.year,
+                  olderEffectiveEnd.month,
+                  olderEffectiveEnd.day,
+                );
+
+          if (normalizedOlderEnd != null &&
+              !normalizedOlderEnd.isAfter(normalizedCutoff)) {
+            continue;
+          }
+
+          if (older.recurrenceEndDate == null ||
+              older.recurrenceEndDate!.isAfter(normalizedCutoff)) {
+            older = older.copyWith(recurrenceEndDate: normalizedCutoff);
+            await _billsBox.put(older.id, older);
+            bills[i] = older;
+            updatedCount++;
+          }
+
+          overrides[older.id] = normalizedCutoff;
+        }
+      }
+
+      if (updatedCount > 0) {
+        await _billsBox.flush();
+        billsVersion.value++;
+      }
+
+      final encoded = <String, String>{
+        for (final e in overrides.entries) e.key: e.value.toIso8601String(),
+      };
+      await _settingsBox.put(_billRecurrenceEndOverridesKey, encoded);
+      await _settingsBox.flush();
+
+      if (!force) {
+        await setSetting(_legacyRecurringSplitOverlapMigrationKey, true);
+      }
+      return updatedCount;
+    });
   }
 
   /// Runs the recurring split overlap repair without migration gating.
   /// Safe to call repeatedly; only applies changes when overlaps exist.
   static Future<int> repairRecurringBillSplitOverlaps() {
     return AccountOperations.run(() async {
-    return migrateLegacyRecurringBillSplitOverlaps(force: true);
-      });
+      return migrateLegacyRecurringBillSplitOverlaps(force: true);
+    });
   }
 
   static Future<void> runPostFixRecurringSplitRepairIfNeeded() {
     return AccountOperations.run(() async {
-    final alreadyRan =
-        getSetting<bool>(_postFixRecurringSplitRepairKey, false) ?? false;
-    if (alreadyRan) return;
-    try {
-      await repairRecurringBillSplitOverlaps();
-    } finally {
-      await setSetting(_postFixRecurringSplitRepairKey, true);
-    }
-      });
+      final alreadyRan =
+          getSetting<bool>(_postFixRecurringSplitRepairKey, false) ?? false;
+      if (alreadyRan) return;
+      try {
+        await repairRecurringBillSplitOverlaps();
+      } finally {
+        await setSetting(_postFixRecurringSplitRepairKey, true);
+      }
+    });
   }
 
-  static Future<int> migrateLegacyBillPlaceholderText({
-    bool force = false,
-  }) {
+  static Future<int> migrateLegacyBillPlaceholderText({bool force = false}) {
     return AccountOperations.run(() async {
-    final alreadyMigrated =
-        getSetting<bool>(_legacyBillPlaceholderTextMigrationKey, false) ??
-        false;
-    if (!force && alreadyMigrated) return 0;
+      final alreadyMigrated =
+          getSetting<bool>(_legacyBillPlaceholderTextMigrationKey, false) ??
+          false;
+      if (!force && alreadyMigrated) return 0;
 
-    int updatedCount = 0;
+      int updatedCount = 0;
 
-    for (final bill in _billsBox.values) {
-      final description = (bill.description ?? '').trim();
-      if (description.toLowerCase() != 'bill') continue;
+      for (final bill in _billsBox.values) {
+        final description = (bill.description ?? '').trim();
+        if (description.toLowerCase() != 'bill') continue;
 
-      final updatedBill = bill.copyWith(description: null);
-      await _billsBox.put(updatedBill.id, updatedBill);
-      updatedCount++;
-    }
+        final updatedBill = bill.copyWith(description: null);
+        await _billsBox.put(updatedBill.id, updatedBill);
+        updatedCount++;
+      }
 
-    for (final tx in _transactionBox.values) {
-      final desc = tx.description.trim();
-      String? updatedDescription;
+      for (final tx in _transactionBox.values) {
+        final desc = tx.description.trim();
+        String? updatedDescription;
 
-      if (desc.toLowerCase() == 'bill') {
-        updatedDescription = 'Payment';
-      } else {
-        final match = RegExp(
-          r'^payment\s+for\s+bill\b\s*(.*)$',
-          caseSensitive: false,
-        ).firstMatch(desc);
-        if (match != null) {
-          final suffix = (match.group(1) ?? '').trim();
-          updatedDescription = suffix.isEmpty
-              ? 'Payment'
-              : 'Payment for $suffix';
+        if (desc.toLowerCase() == 'bill') {
+          updatedDescription = 'Payment';
+        } else {
+          final match = RegExp(
+            r'^payment\s+for\s+bill\b\s*(.*)$',
+            caseSensitive: false,
+          ).firstMatch(desc);
+          if (match != null) {
+            final suffix = (match.group(1) ?? '').trim();
+            updatedDescription = suffix.isEmpty
+                ? 'Payment'
+                : 'Payment for $suffix';
+          }
         }
+
+        if (updatedDescription == null ||
+            updatedDescription == tx.description) {
+          continue;
+        }
+
+        final updatedTx = tx.copyWith(
+          description: updatedDescription,
+          updatedAt: DateTime.now(),
+        );
+        await _transactionBox.put(updatedTx.id, updatedTx);
+        updatedCount++;
       }
 
-      if (updatedDescription == null || updatedDescription == tx.description) {
-        continue;
+      if (updatedCount > 0) {
+        await _billsBox.flush();
+        await _transactionBox.flush();
+        billsVersion.value++;
+        transactionsVersion.value++;
       }
 
-      final updatedTx = tx.copyWith(
-        description: updatedDescription,
-        updatedAt: DateTime.now(),
-      );
-      await _transactionBox.put(updatedTx.id, updatedTx);
-      updatedCount++;
-    }
+      if (!force) {
+        await setSetting(_legacyBillPlaceholderTextMigrationKey, true);
+      }
 
-    if (updatedCount > 0) {
-      await _billsBox.flush();
-      await _transactionBox.flush();
-      billsVersion.value++;
-      transactionsVersion.value++;
-    }
-
-    if (!force) {
-      await setSetting(_legacyBillPlaceholderTextMigrationKey, true);
-    }
-
-    return updatedCount;
-      });
+      return updatedCount;
+    });
   }
 
   static Future<void> deleteTransaction(String id) {
     return AccountOperations.run(() async {
-    // Read the transaction before deleting so we can update any linked
-    // bill occurrence status if this transaction represented a bill payment.
-    final Transaction? tx = _transactionBox.get(id);
-    final idsToDelete = <String>{id};
-    if (tx != null && (tx.billId ?? '').trim().isNotEmpty) {
-      for (final candidate in _transactionBox.values) {
-        if (areEquivalentBillPayments(tx, candidate)) {
-          idsToDelete.add(candidate.id);
+      // Read the transaction before deleting so we can update any linked
+      // bill occurrence status if this transaction represented a bill payment.
+      final Transaction? tx = _transactionBox.get(id);
+      final idsToDelete = <String>{id};
+      if (tx != null && (tx.billId ?? '').trim().isNotEmpty) {
+        for (final candidate in _transactionBox.values) {
+          if (areEquivalentBillPayments(tx, candidate)) {
+            idsToDelete.add(candidate.id);
+          }
         }
       }
-    }
-    DateTime? txOccDate;
-    DateTime? txDate;
-    String? txDescription;
-    if (tx != null) {
-      txOccDate = tx.occurrenceDate;
-      txDate = tx.date;
-      txDescription = tx.description;
-    }
+      DateTime? txOccDate;
+      DateTime? txDate;
+      String? txDescription;
+      if (tx != null) {
+        txOccDate = tx.occurrenceDate;
+        txDate = tx.date;
+        txDescription = tx.description;
+      }
 
-    // Remove every duplicate representation of a logical bill payment. Each
-    // ID receives a durable tombstone so backup hydration cannot restore it.
-    for (final transactionId in idsToDelete) {
-      await removeHiddenTransactionId(transactionId);
-      await _addDeletedTransactionId(transactionId);
-      await _transactionBox.delete(transactionId);
-    }
-    // Flush so the deletion is persisted and any subsequent reads from
-    // the Hive box return the updated set of transactions. Notify
-    // listeners only after flush so UI can rebuild with the latest data.
-    await _transactionBox.flush();
-    transactionsVersion.value++;
-    for (final transactionId in idsToDelete) {
-      await _safeAwsCall(
-        () => AwsApiService.deleteTransaction(transactionId),
-        'delete transaction',
-      );
-    }
-
-    // If this transaction was linked to a bill, recompute the per-occurrence
-    // paid totals for the affected occurrence(s) and persist the new status.
-    try {
-      final allTx = getAllTransactions();
-      final bills = _billsBox.values.toList();
-      final affectedDates = <DateTime>{};
-
-      void addAffectedDate(DateTime? sourceDate) {
-        if (sourceDate == null) return;
-        affectedDates.add(
-          DateTime(sourceDate.year, sourceDate.month, sourceDate.day),
+      // Remove every duplicate representation of a logical bill payment. Each
+      // ID receives a durable tombstone so backup hydration cannot restore it.
+      for (final transactionId in idsToDelete) {
+        await removeHiddenTransactionId(transactionId);
+        await _addDeletedTransactionId(transactionId);
+        await _transactionBox.delete(transactionId);
+      }
+      // Flush so the deletion is persisted and any subsequent reads from
+      // the Hive box return the updated set of transactions. Notify
+      // listeners only after flush so UI can rebuild with the latest data.
+      await _transactionBox.flush();
+      transactionsVersion.value++;
+      for (final transactionId in idsToDelete) {
+        await _safeAwsCall(
+          () => AwsApiService.deleteTransaction(transactionId),
+          'delete transaction',
         );
       }
 
-      void addDatesFromText(String? text) {
-        if (text == null || text.trim().isEmpty) return;
-        final raw = text.trim();
-        final matches = <String>{};
-        final longMatch = RegExp(
-          r'(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])/\d{4}',
-        ).allMatches(raw);
-        for (final match in longMatch) {
-          matches.add(match.group(0)!);
-        }
-        final shortMatch = RegExp(
-          r'(0?[1-9]|1[0-2])/(0?[1-9]|[12][0-9]|3[01])/\d{2}',
-        ).allMatches(raw);
-        for (final match in shortMatch) {
-          matches.add(match.group(0)!);
-        }
-        for (final token in matches) {
-          try {
-            final parsed = DateFormat('MM/dd/yyyy').parseLoose(token);
-            addAffectedDate(parsed);
-          } catch (_) {
-            try {
-              final parsed = DateFormat('MM/dd/yy').parseLoose(token);
-              addAffectedDate(parsed);
-            } catch (_) {}
-          }
-        }
-      }
+      // If this transaction was linked to a bill, recompute the per-occurrence
+      // paid totals for the affected occurrence(s) and persist the new status.
+      try {
+        final allTx = getAllTransactions();
+        final bills = _billsBox.values.toList();
+        final affectedDates = <DateTime>{};
 
-      addAffectedDate(txOccDate);
-      addAffectedDate(txDate);
-      addDatesFromText(txDescription);
-      addDatesFromText(tx is Transaction ? tx.paymentFor : null);
-
-      bool matchesBillOccurrence(
-        Transaction candidate,
-        Bill bill,
-        DateTime occ,
-      ) {
-        final sameOcc = (candidate.occurrenceDate != null)
-            ? (candidate.occurrenceDate!.year == occ.year &&
-                  candidate.occurrenceDate!.month == occ.month &&
-                  candidate.occurrenceDate!.day == occ.day)
-            : ((candidate.date.year == occ.year &&
-                      candidate.date.month == occ.month &&
-                      candidate.date.day == occ.day) ||
-                  candidate.description.contains(
-                    DateFormat('MM/dd/yyyy').format(occ),
-                  ) ||
-                  candidate.description.contains(
-                    DateFormat('MM/dd/yy').format(occ),
-                  ) ||
-                  (candidate.paymentFor ?? '').contains(
-                    DateFormat('MM/dd/yyyy').format(occ),
-                  ) ||
-                  (candidate.paymentFor ?? '').contains(
-                    DateFormat('MM/dd/yy').format(occ),
-                  ));
-
-        if (!sameOcc) return false;
-
-        final candidateBillId = candidate.billId?.trim() ?? '';
-        if (candidateBillId.isNotEmpty) {
-          return candidateBillId == bill.id;
-        }
-
-        if (_hasAmbiguousLegacyBillNameMatch(bill, occ, bills)) {
-          return false;
-        }
-
-        // Legacy/partial link: allow paymentFor-based matches to keep old bill
-        // history entries and account transactions synchronized.
-        final paymentFor = (candidate.paymentFor ?? '').trim().toLowerCase();
-        final description = candidate.description.trim().toLowerCase();
-        if (paymentFor.isEmpty && description.isEmpty) return false;
-
-        final billName = (bill.description ?? '').trim().toLowerCase();
-        final billPayee = bill.payeeId?.trim().toLowerCase() ?? '';
-        final billAccountId = bill.accountId?.trim().toLowerCase() ?? '';
-        final billFromAccountId =
-            bill.fromAccountId?.trim().toLowerCase() ?? '';
-        final billToAccountId = bill.toAccountId?.trim().toLowerCase() ?? '';
-
-        bool textMatchesBill = false;
-        if (billName.isNotEmpty && billName != 'bill') {
-          textMatchesBill =
-              paymentFor.contains(billName) || description.contains(billName);
-        }
-        if (!textMatchesBill && billPayee.isNotEmpty) {
-          textMatchesBill =
-              paymentFor.contains(billPayee) || description.contains(billPayee);
-        }
-        if (!textMatchesBill && billAccountId.isNotEmpty) {
-          textMatchesBill =
-              candidate.accountId?.trim().toLowerCase() == billAccountId;
-        }
-        if (!textMatchesBill && billFromAccountId.isNotEmpty) {
-          textMatchesBill =
-              candidate.accountId?.trim().toLowerCase() == billFromAccountId;
-        }
-        if (!textMatchesBill && billToAccountId.isNotEmpty) {
-          textMatchesBill =
-              candidate.accountId?.trim().toLowerCase() == billToAccountId;
-        }
-
-        return textMatchesBill;
-      }
-
-      for (final occ in affectedDates) {
-        for (final bill in bills) {
-          // Only recompute bills that plausibly occur on this date.
-          if (!_billOccursOnDate(bill, occ)) continue;
-
-          double totalPaid = 0.0;
-          for (final t in allTx) {
-            if (!matchesBillOccurrence(t, bill, occ)) continue;
-
-            if (bill.type == BillType.expense) {
-              totalPaid += (t.type == TransactionType.expense)
-                  ? t.amount
-                  : -t.amount;
-            } else {
-              totalPaid += (t.type == TransactionType.income)
-                  ? t.amount
-                  : -t.amount;
-            }
-          }
-
-          PaymentStatus newStatus;
-          if (totalPaid <= 0) {
-            newStatus = PaymentStatus.unpaid;
-          } else if (totalPaid >= (bill.amount - 0.01)) {
-            newStatus = PaymentStatus.paid;
-          } else {
-            newStatus = PaymentStatus.partial;
-          }
-
-          await setBillOccurrenceStatus(
-            bill.id,
-            occ,
-            newStatus == PaymentStatus.paid,
-            newStatus,
+        void addAffectedDate(DateTime? sourceDate) {
+          if (sourceDate == null) return;
+          affectedDates.add(
+            DateTime(sourceDate.year, sourceDate.month, sourceDate.day),
           );
         }
+
+        void addDatesFromText(String? text) {
+          if (text == null || text.trim().isEmpty) return;
+          final raw = text.trim();
+          final matches = <String>{};
+          final longMatch = RegExp(
+            r'(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])/\d{4}',
+          ).allMatches(raw);
+          for (final match in longMatch) {
+            matches.add(match.group(0)!);
+          }
+          final shortMatch = RegExp(
+            r'(0?[1-9]|1[0-2])/(0?[1-9]|[12][0-9]|3[01])/\d{2}',
+          ).allMatches(raw);
+          for (final match in shortMatch) {
+            matches.add(match.group(0)!);
+          }
+          for (final token in matches) {
+            try {
+              final parsed = DateFormat('MM/dd/yyyy').parseLoose(token);
+              addAffectedDate(parsed);
+            } catch (_) {
+              try {
+                final parsed = DateFormat('MM/dd/yy').parseLoose(token);
+                addAffectedDate(parsed);
+              } catch (_) {}
+            }
+          }
+        }
+
+        addAffectedDate(txOccDate);
+        addAffectedDate(txDate);
+        addDatesFromText(txDescription);
+        addDatesFromText(tx is Transaction ? tx.paymentFor : null);
+
+        bool matchesBillOccurrence(
+          Transaction candidate,
+          Bill bill,
+          DateTime occ,
+        ) {
+          final sameOcc = (candidate.occurrenceDate != null)
+              ? (candidate.occurrenceDate!.year == occ.year &&
+                    candidate.occurrenceDate!.month == occ.month &&
+                    candidate.occurrenceDate!.day == occ.day)
+              : ((candidate.date.year == occ.year &&
+                        candidate.date.month == occ.month &&
+                        candidate.date.day == occ.day) ||
+                    candidate.description.contains(
+                      DateFormat('MM/dd/yyyy').format(occ),
+                    ) ||
+                    candidate.description.contains(
+                      DateFormat('MM/dd/yy').format(occ),
+                    ) ||
+                    (candidate.paymentFor ?? '').contains(
+                      DateFormat('MM/dd/yyyy').format(occ),
+                    ) ||
+                    (candidate.paymentFor ?? '').contains(
+                      DateFormat('MM/dd/yy').format(occ),
+                    ));
+
+          if (!sameOcc) return false;
+
+          final candidateBillId = candidate.billId?.trim() ?? '';
+          if (candidateBillId.isNotEmpty) {
+            return candidateBillId == bill.id;
+          }
+
+          if (_hasAmbiguousLegacyBillNameMatch(bill, occ, bills)) {
+            return false;
+          }
+
+          // Legacy/partial link: allow paymentFor-based matches to keep old bill
+          // history entries and account transactions synchronized.
+          final paymentFor = (candidate.paymentFor ?? '').trim().toLowerCase();
+          final description = candidate.description.trim().toLowerCase();
+          if (paymentFor.isEmpty && description.isEmpty) return false;
+
+          final billName = (bill.description ?? '').trim().toLowerCase();
+          final billPayee = bill.payeeId?.trim().toLowerCase() ?? '';
+          final billAccountId = bill.accountId?.trim().toLowerCase() ?? '';
+          final billFromAccountId =
+              bill.fromAccountId?.trim().toLowerCase() ?? '';
+          final billToAccountId = bill.toAccountId?.trim().toLowerCase() ?? '';
+
+          bool textMatchesBill = false;
+          if (billName.isNotEmpty && billName != 'bill') {
+            textMatchesBill =
+                paymentFor.contains(billName) || description.contains(billName);
+          }
+          if (!textMatchesBill && billPayee.isNotEmpty) {
+            textMatchesBill =
+                paymentFor.contains(billPayee) ||
+                description.contains(billPayee);
+          }
+          if (!textMatchesBill && billAccountId.isNotEmpty) {
+            textMatchesBill =
+                candidate.accountId?.trim().toLowerCase() == billAccountId;
+          }
+          if (!textMatchesBill && billFromAccountId.isNotEmpty) {
+            textMatchesBill =
+                candidate.accountId?.trim().toLowerCase() == billFromAccountId;
+          }
+          if (!textMatchesBill && billToAccountId.isNotEmpty) {
+            textMatchesBill =
+                candidate.accountId?.trim().toLowerCase() == billToAccountId;
+          }
+
+          return textMatchesBill;
+        }
+
+        for (final occ in affectedDates) {
+          for (final bill in bills) {
+            // Only recompute bills that plausibly occur on this date.
+            if (!_billOccursOnDate(bill, occ)) continue;
+
+            double totalPaid = 0.0;
+            for (final t in allTx) {
+              if (!matchesBillOccurrence(t, bill, occ)) continue;
+
+              if (bill.type == BillType.expense) {
+                totalPaid += (t.type == TransactionType.expense)
+                    ? t.amount
+                    : -t.amount;
+              } else {
+                totalPaid += (t.type == TransactionType.income)
+                    ? t.amount
+                    : -t.amount;
+              }
+            }
+
+            PaymentStatus newStatus;
+            if (totalPaid <= 0) {
+              newStatus = PaymentStatus.unpaid;
+            } else if (totalPaid >= (bill.amount - 0.01)) {
+              newStatus = PaymentStatus.paid;
+            } else {
+              newStatus = PaymentStatus.partial;
+            }
+
+            await setBillOccurrenceStatus(
+              bill.id,
+              occ,
+              newStatus == PaymentStatus.paid,
+              newStatus,
+            );
+          }
+        }
+      } catch (_) {
+        // Non-critical: don't block deletion on status update errors
       }
-    } catch (_) {
-      // Non-critical: don't block deletion on status update errors
-    }
-      });
+    });
   }
 
   static List<Transaction> getAllTransactions() {
@@ -2398,6 +2606,7 @@ class DatabaseService {
 
   /// Called only after account operations drain and their screens unmount.
   static Future<void> closeForAccountChange() async {
+    _detachSubscriptionListener();
     await Hive.close();
     _accountDirectory = null;
     subscriptionVersion.value = 'Free';
@@ -2405,7 +2614,9 @@ class DatabaseService {
 
   static Future<void> init({required String accountDirectory}) async {
     if (_accountDirectory != null && _accountDirectory != accountDirectory) {
-      throw StateError('Close the current account database before opening another.');
+      throw StateError(
+        'Close the current account database before opening another.',
+      );
     }
     _accountDirectory = accountDirectory;
     final hiveDir = Directory('$accountDirectory/.hive');
@@ -2437,22 +2648,12 @@ class DatabaseService {
       await finalizeLocalRestoreRecovery(restoreVerified: true);
     }
 
-    // A locally selected Free/Developer/Tester mode is authoritative across
-    // launches. Otherwise restore the real billing plan.
-    final savedModeOverride =
-        _settingsBox.get(_subscriptionModeOverrideKey) as String?;
-    final savedPlan = _settingsBox.get('subscriptionPlan') as String?;
-    if (savedModeOverride != null && savedModeOverride.isNotEmpty) {
-      subscriptionVersion.value = savedModeOverride;
-      if (savedPlan != savedModeOverride) {
-        await _settingsBox.put('subscriptionPlan', savedModeOverride);
-        await _settingsBox.flush();
-      }
-    } else if (savedPlan != null && savedPlan.isNotEmpty) {
-      subscriptionVersion.value = savedPlan;
-    } else {
-      subscriptionVersion.value = 'Free';
-    }
+    // Old local plans and restored settings are not payment evidence.
+    await _settingsBox.delete(_subscriptionModeOverrideKey);
+    await _settingsBox.put('subscriptionPlan', 'Free');
+    await _settingsBox.flush();
+    stopPaidVerification();
+    _attachSubscriptionListener();
 
     // Initialize default data if boxes are empty
     await _initializeDefaultData();
@@ -2468,43 +2669,43 @@ class DatabaseService {
 
   static Future<void> _initializeDefaultData() {
     return AccountOperations.run(() async {
-    if (_categoryBox.isEmpty) {
-      for (final category in DefaultCategories.expenseCategories) {
-        final fresh = Category(
-          name: category.name,
-          iconCodePoint: category.iconCodePoint,
-          colorValue: category.colorValue,
-          isDefault: category.isDefault,
-          budgetLimit: category.budgetLimit,
-          image: category.image,
-          type: category.type,
-        );
-        await _categoryBox.put(fresh.id, fresh);
+      if (_categoryBox.isEmpty) {
+        for (final category in DefaultCategories.expenseCategories) {
+          final fresh = Category(
+            name: category.name,
+            iconCodePoint: category.iconCodePoint,
+            colorValue: category.colorValue,
+            isDefault: category.isDefault,
+            budgetLimit: category.budgetLimit,
+            image: category.image,
+            type: category.type,
+          );
+          await _categoryBox.put(fresh.id, fresh);
+        }
+
+        for (final category in DefaultCategories.incomeCategories) {
+          final fresh = Category(
+            name: category.name,
+            iconCodePoint: category.iconCodePoint,
+            colorValue: category.colorValue,
+            isDefault: category.isDefault,
+            budgetLimit: category.budgetLimit,
+            image: category.image,
+            type: category.type,
+          );
+          await _categoryBox.put(fresh.id, fresh);
+        }
       }
 
-      for (final category in DefaultCategories.incomeCategories) {
-        final fresh = Category(
-          name: category.name,
-          iconCodePoint: category.iconCodePoint,
-          colorValue: category.colorValue,
-          isDefault: category.isDefault,
-          budgetLimit: category.budgetLimit,
-          image: category.image,
-          type: category.type,
+      if (_accountBox.isEmpty) {
+        final defaultAccount = Account(
+          name: 'Cash',
+          type: AccountType.cash,
+          balance: 0.0,
         );
-        await _categoryBox.put(fresh.id, fresh);
+        await _accountBox.put(defaultAccount.id, defaultAccount);
       }
-    }
-
-    if (_accountBox.isEmpty) {
-      final defaultAccount = Account(
-        name: 'Cash',
-        type: AccountType.cash,
-        balance: 0.0,
-      );
-      await _accountBox.put(defaultAccount.id, defaultAccount);
-    }
-      });
+    });
   }
 
   static List<Transaction> getTransactionsByDateRange(
@@ -2543,63 +2744,63 @@ class DatabaseService {
   // Category operations
   static Future<String> addCategory(Category category) {
     return AccountOperations.run(() async {
-    try {
-      await _categoryBox.put(category.id, category);
-      await _categoryBox.flush();
-    } catch (e) {
-      if (_isCategoryTransactionTypeMismatch(e)) {
-        await _reopenCategoryAndTransactionBoxes();
+      try {
         await _categoryBox.put(category.id, category);
         await _categoryBox.flush();
-      } else {
-        rethrow;
+      } catch (e) {
+        if (_isCategoryTransactionTypeMismatch(e)) {
+          await _reopenCategoryAndTransactionBoxes();
+          await _categoryBox.put(category.id, category);
+          await _categoryBox.flush();
+        } else {
+          rethrow;
+        }
       }
-    }
-    await _removeDeletedCategoryId(category.id);
-    categoriesVersion.value++;
-    await _safeAwsCall(
-      () => AwsApiService.createCategory(category),
-      'create category',
-    );
-    return category.id;
-      });
+      await _removeDeletedCategoryId(category.id);
+      categoriesVersion.value++;
+      await _safeAwsCall(
+        () => AwsApiService.createCategory(category),
+        'create category',
+      );
+      return category.id;
+    });
   }
 
   static Future<void> updateCategory(Category category) {
     return AccountOperations.run(() async {
-    try {
-      await _categoryBox.put(category.id, category);
-      await _categoryBox.flush();
-    } catch (e) {
-      if (_isCategoryTransactionTypeMismatch(e)) {
-        await _reopenCategoryAndTransactionBoxes();
+      try {
         await _categoryBox.put(category.id, category);
         await _categoryBox.flush();
-      } else {
-        rethrow;
+      } catch (e) {
+        if (_isCategoryTransactionTypeMismatch(e)) {
+          await _reopenCategoryAndTransactionBoxes();
+          await _categoryBox.put(category.id, category);
+          await _categoryBox.flush();
+        } else {
+          rethrow;
+        }
       }
-    }
-    await _removeDeletedCategoryId(category.id);
-    await updateCategoryReferences(category);
-    categoriesVersion.value++;
-    await _safeAwsCall(
-      () => AwsApiService.updateCategory(category),
-      'update category',
-    );
-      });
+      await _removeDeletedCategoryId(category.id);
+      await updateCategoryReferences(category);
+      categoriesVersion.value++;
+      await _safeAwsCall(
+        () => AwsApiService.updateCategory(category),
+        'update category',
+      );
+    });
   }
 
   static Future<void> deleteCategory(String id) {
     return AccountOperations.run(() async {
-    await _addDeletedCategoryId(id);
-    await _categoryBox.delete(id);
-    await _categoryBox.flush();
-    categoriesVersion.value++;
-    await _safeAwsCall(
-      () => AwsApiService.deleteCategory(id),
-      'delete category',
-    );
-      });
+      await _addDeletedCategoryId(id);
+      await _categoryBox.delete(id);
+      await _categoryBox.flush();
+      categoriesVersion.value++;
+      await _safeAwsCall(
+        () => AwsApiService.deleteCategory(id),
+        'delete category',
+      );
+    });
   }
 
   static List<Category> getAllCategories() {
@@ -2613,52 +2814,52 @@ class DatabaseService {
   // Account operations
   static Future<void> addAccount(Account account) {
     return AccountOperations.run(() async {
-    await _accountBox.put(account.id, account);
-    // Ensure the box is flushed to disk so the account is persisted even if the
-    // app is closed immediately after saving.
-    await _accountBox.flush();
-    // Persist the account's initial balance so the UI can display the
-    // original initial balance later even if transactions update the
-    // account's running/current balance.
-    try {
-      await setSetting('initialBalance:${account.id}', account.balance);
-    } catch (_) {}
-    // Notify listeners that accounts changed
-    accountsVersion.value++;
-    await _removeDeletedAccountId(account.id);
-    await _safeAwsCall(
-      () => AwsApiService.createAccount(account),
-      'create account',
-    );
-      });
+      await _accountBox.put(account.id, account);
+      // Ensure the box is flushed to disk so the account is persisted even if the
+      // app is closed immediately after saving.
+      await _accountBox.flush();
+      // Persist the account's initial balance so the UI can display the
+      // original initial balance later even if transactions update the
+      // account's running/current balance.
+      try {
+        await setSetting('initialBalance:${account.id}', account.balance);
+      } catch (_) {}
+      // Notify listeners that accounts changed
+      accountsVersion.value++;
+      await _removeDeletedAccountId(account.id);
+      await _safeAwsCall(
+        () => AwsApiService.createAccount(account),
+        'create account',
+      );
+    });
   }
 
   static Future<void> updateAccount(Account account) {
     return AccountOperations.run(() async {
-    await _accountBox.put(account.id, account);
-    await _accountBox.flush();
-    // Notify listeners that accounts changed
-    accountsVersion.value++;
-    if (account.isActive) {
-      await _removeDeletedAccountId(account.id);
-    }
-    await _safeAwsCall(
-      () => AwsApiService.updateAccount(account),
-      'update account',
-    );
-      });
+      await _accountBox.put(account.id, account);
+      await _accountBox.flush();
+      // Notify listeners that accounts changed
+      accountsVersion.value++;
+      if (account.isActive) {
+        await _removeDeletedAccountId(account.id);
+      }
+      await _safeAwsCall(
+        () => AwsApiService.updateAccount(account),
+        'update account',
+      );
+    });
   }
 
   /// Persist or update the stored initial balance for an account.
   static Future<void> setInitialBalance(String accountId, double value) {
     return AccountOperations.run(() async {
-    try {
-      await setSetting('initialBalance:$accountId', value);
-    } catch (e) {
-      // ignore: avoid_print
-      print('Failed to set initial balance for $accountId: $e');
-    }
-      });
+      try {
+        await setSetting('initialBalance:$accountId', value);
+      } catch (e) {
+        // ignore: avoid_print
+        print('Failed to set initial balance for $accountId: $e');
+      }
+    });
   }
 
   /// Retrieve the persisted initial balance for an account.
@@ -2678,13 +2879,16 @@ class DatabaseService {
 
   static Future<void> deleteAccount(String id) {
     return AccountOperations.run(() async {
-    await _accountBox.delete(id);
-    await _accountBox.flush();
-    await _addDeletedAccountId(id);
-    // Notify listeners that accounts changed
-    accountsVersion.value++;
-    await _safeAwsCall(() => AwsApiService.deleteAccount(id), 'delete account');
-      });
+      await _accountBox.delete(id);
+      await _accountBox.flush();
+      await _addDeletedAccountId(id);
+      // Notify listeners that accounts changed
+      accountsVersion.value++;
+      await _safeAwsCall(
+        () => AwsApiService.deleteAccount(id),
+        'delete account',
+      );
+    });
   }
 
   /// Returns every locally stored account for backup purposes,
@@ -2785,16 +2989,16 @@ class DatabaseService {
 
   static Future<void> setSetting(String key, dynamic value) {
     return AccountOperations.run(() async {
-    final box = _settingsBoxOrNull();
-    if (box == null) {
-      foundation.debugPrint(
-        'DatabaseService.setSetting skipped before init for key: $key',
-      );
-      return;
-    }
-    await box.put(key, value);
-    await box.flush();
-      });
+      final box = _settingsBoxOrNull();
+      if (box == null) {
+        foundation.debugPrint(
+          'DatabaseService.setSetting skipped before init for key: $key',
+        );
+        return;
+      }
+      await box.put(key, value);
+      await box.flush();
+    });
   }
 
   static T? getSetting<T>(String key, [T? defaultValue]) {
@@ -2861,35 +3065,35 @@ class DatabaseService {
 
   static Future<void> addHiddenTransactionId(String id) {
     return AccountOperations.run(() async {
-    try {
-      final list = getHiddenTransactionIds();
-      if (!list.contains(id)) {
-        list.add(id);
-        await _settingsBox.put(_hiddenTransactionsKey, list);
-        await _settingsBox.flush();
-        // Trigger transactionsVersion so UI that depends on transactions can refresh
-        transactionsVersion.value++;
+      try {
+        final list = getHiddenTransactionIds();
+        if (!list.contains(id)) {
+          list.add(id);
+          await _settingsBox.put(_hiddenTransactionsKey, list);
+          await _settingsBox.flush();
+          // Trigger transactionsVersion so UI that depends on transactions can refresh
+          transactionsVersion.value++;
+        }
+      } catch (e) {
+        // ignore: avoid_print
+        print('DatabaseService.addHiddenTransactionId failed: $e');
       }
-    } catch (e) {
-      // ignore: avoid_print
-      print('DatabaseService.addHiddenTransactionId failed: $e');
-    }
-      });
+    });
   }
 
   static Future<void> removeHiddenTransactionId(String id) {
     return AccountOperations.run(() async {
-    try {
-      final list = getHiddenTransactionIds();
-      list.removeWhere((e) => e == id);
-      await _settingsBox.put(_hiddenTransactionsKey, list);
-      await _settingsBox.flush();
-      transactionsVersion.value++;
-    } catch (e) {
-      // ignore: avoid_print
-      print('DatabaseService.removeHiddenTransactionId failed: $e');
-    }
-      });
+      try {
+        final list = getHiddenTransactionIds();
+        list.removeWhere((e) => e == id);
+        await _settingsBox.put(_hiddenTransactionsKey, list);
+        await _settingsBox.flush();
+        transactionsVersion.value++;
+      } catch (e) {
+        // ignore: avoid_print
+        print('DatabaseService.removeHiddenTransactionId failed: $e');
+      }
+    });
   }
 
   // Custom account types operations (stored as a list of strings in settings)
@@ -2908,35 +3112,35 @@ class DatabaseService {
 
   static Future<void> addCustomAccountType(String typeName) {
     return AccountOperations.run(() async {
-    try {
-      final list = getAllCustomAccountTypes();
-      // Only add if it doesn't already exist (case-insensitive check)
-      if (!list.any((t) => t.toLowerCase() == typeName.toLowerCase())) {
-        list.add(typeName);
-        await _settingsBox.put('customAccountTypes', list);
-        await _settingsBox.flush();
-        accountsVersion.value++;
+      try {
+        final list = getAllCustomAccountTypes();
+        // Only add if it doesn't already exist (case-insensitive check)
+        if (!list.any((t) => t.toLowerCase() == typeName.toLowerCase())) {
+          list.add(typeName);
+          await _settingsBox.put('customAccountTypes', list);
+          await _settingsBox.flush();
+          accountsVersion.value++;
+        }
+      } catch (e) {
+        // ignore: avoid_print
+        print('DatabaseService.addCustomAccountType failed: $e');
       }
-    } catch (e) {
-      // ignore: avoid_print
-      print('DatabaseService.addCustomAccountType failed: $e');
-    }
-      });
+    });
   }
 
   static Future<void> deleteCustomAccountType(String typeName) {
     return AccountOperations.run(() async {
-    try {
-      final list = getAllCustomAccountTypes();
-      list.removeWhere((t) => t.toLowerCase() == typeName.toLowerCase());
-      await _settingsBox.put('customAccountTypes', list);
-      await _settingsBox.flush();
-      accountsVersion.value++;
-    } catch (e) {
-      // ignore: avoid_print
-      print('DatabaseService.deleteCustomAccountType failed: $e');
-    }
-      });
+      try {
+        final list = getAllCustomAccountTypes();
+        list.removeWhere((t) => t.toLowerCase() == typeName.toLowerCase());
+        await _settingsBox.put('customAccountTypes', list);
+        await _settingsBox.flush();
+        accountsVersion.value++;
+      } catch (e) {
+        // ignore: avoid_print
+        print('DatabaseService.deleteCustomAccountType failed: $e');
+      }
+    });
   }
 
   // Payee/Payer operations (stored as simple maps in settings to avoid
@@ -2997,68 +3201,68 @@ class DatabaseService {
 
   static Future<void> addPayee(Map<String, dynamic> payee) {
     return AccountOperations.run(() async {
-    try {
-      final list = getAllPayees();
-      final normalized = _normalizePayeeMap(payee);
-      list.add(normalized);
-      await _settingsBox.put('payees', list);
-      await _settingsBox.flush();
-      // Notify listeners
-      payeesVersion.value++;
-      // ignore: avoid_print
-      print(
-        'DatabaseService.addPayee stored payees: ${_settingsBox.get('payees')}',
-      );
-    } catch (e) {
-      // ignore: avoid_print
-      print('DatabaseService.addPayee failed: $e');
-    }
-      });
-  }
-
-  static Future<void> updatePayee(Map<String, dynamic> payee) {
-    return AccountOperations.run(() async {
-    try {
-      final list = getAllPayees();
-      final idx = list.indexWhere((p) => p['id'] == payee['id']);
-      if (idx >= 0) {
+      try {
+        final list = getAllPayees();
         final normalized = _normalizePayeeMap(payee);
-        list[idx] = normalized;
+        list.add(normalized);
         await _settingsBox.put('payees', list);
         await _settingsBox.flush();
-        await updatePayeeReferences(normalized);
         // Notify listeners
         payeesVersion.value++;
         // ignore: avoid_print
         print(
-          'DatabaseService.updatePayee stored payees: ${_settingsBox.get('payees')}',
+          'DatabaseService.addPayee stored payees: ${_settingsBox.get('payees')}',
         );
+      } catch (e) {
+        // ignore: avoid_print
+        print('DatabaseService.addPayee failed: $e');
       }
-    } catch (e) {
-      // ignore: avoid_print
-      print('DatabaseService.updatePayee failed: $e');
-    }
-      });
+    });
+  }
+
+  static Future<void> updatePayee(Map<String, dynamic> payee) {
+    return AccountOperations.run(() async {
+      try {
+        final list = getAllPayees();
+        final idx = list.indexWhere((p) => p['id'] == payee['id']);
+        if (idx >= 0) {
+          final normalized = _normalizePayeeMap(payee);
+          list[idx] = normalized;
+          await _settingsBox.put('payees', list);
+          await _settingsBox.flush();
+          await updatePayeeReferences(normalized);
+          // Notify listeners
+          payeesVersion.value++;
+          // ignore: avoid_print
+          print(
+            'DatabaseService.updatePayee stored payees: ${_settingsBox.get('payees')}',
+          );
+        }
+      } catch (e) {
+        // ignore: avoid_print
+        print('DatabaseService.updatePayee failed: $e');
+      }
+    });
   }
 
   static Future<void> deletePayee(String id) {
     return AccountOperations.run(() async {
-    try {
-      final list = getAllPayees();
-      list.removeWhere((p) => p['id'] == id);
-      await _settingsBox.put('payees', list);
-      await _settingsBox.flush();
-      // Notify listeners
-      payeesVersion.value++;
-      // ignore: avoid_print
-      print(
-        'DatabaseService.deletePayee stored payees: ${_settingsBox.get('payees')}',
-      );
-    } catch (e) {
-      // ignore: avoid_print
-      print('DatabaseService.deletePayee failed: $e');
-    }
-      });
+      try {
+        final list = getAllPayees();
+        list.removeWhere((p) => p['id'] == id);
+        await _settingsBox.put('payees', list);
+        await _settingsBox.flush();
+        // Notify listeners
+        payeesVersion.value++;
+        // ignore: avoid_print
+        print(
+          'DatabaseService.deletePayee stored payees: ${_settingsBox.get('payees')}',
+        );
+      } catch (e) {
+        // ignore: avoid_print
+        print('DatabaseService.deletePayee failed: $e');
+      }
+    });
   }
 
   // Analytics helpers
@@ -3146,34 +3350,58 @@ class DatabaseService {
     DateTime? to,
   }) {
     return AccountOperations.run(() async {
-    final bills = getAllBills();
-    if (bills.isEmpty) return;
+      final bills = getAllBills();
+      if (bills.isEmpty) return;
 
-    final earliest = bills
-        .map((b) => b.dueDate)
-        .reduce((a, b) => a.isBefore(b) ? a : b);
-    final start = from ?? DateTime(earliest.year, earliest.month, earliest.day);
-    final end = to ?? DateTime.now();
+      final earliest = bills
+          .map((b) => b.dueDate)
+          .reduce((a, b) => a.isBefore(b) ? a : b);
+      final start =
+          from ?? DateTime(earliest.year, earliest.month, earliest.day);
+      final end = to ?? DateTime.now();
 
-    final allTransactions = getAllTransactions();
+      final allTransactions = getAllTransactions();
 
-    for (final bill in bills) {
-      final occurrences = getBillOccurrencesBetween(
-        start,
-        end,
-      ).where((o) => o['bill'].id == bill.id).toList();
-      for (final occ in occurrences) {
-        final occDate = occ['date'] as DateTime;
-        final occDateStr = DateFormat('MM/dd/yyyy').format(occDate);
+      for (final bill in bills) {
+        final occurrences = getBillOccurrencesBetween(
+          start,
+          end,
+        ).where((o) => o['bill'].id == bill.id).toList();
+        for (final occ in occurrences) {
+          final occDate = occ['date'] as DateTime;
+          final occDateStr = DateFormat('MM/dd/yyyy').format(occDate);
 
-        // Sum matching payments for this occurrence
-        double totalPaid = 0.0;
-        for (final tx in allTransactions) {
-          if (tx.billId != bill.id) continue;
-          if (tx.occurrenceDate != null) {
-            if (tx.occurrenceDate!.year == occDate.year &&
-                tx.occurrenceDate!.month == occDate.month &&
-                tx.occurrenceDate!.day == occDate.day) {
+          // Sum matching payments for this occurrence
+          double totalPaid = 0.0;
+          for (final tx in allTransactions) {
+            if (tx.billId != bill.id) continue;
+            if (tx.occurrenceDate != null) {
+              if (tx.occurrenceDate!.year == occDate.year &&
+                  tx.occurrenceDate!.month == occDate.month &&
+                  tx.occurrenceDate!.day == occDate.day) {
+                if (bill.type == BillType.expense) {
+                  totalPaid += (tx.type == TransactionType.expense)
+                      ? tx.amount
+                      : -tx.amount;
+                } else {
+                  totalPaid += (tx.type == TransactionType.income)
+                      ? tx.amount
+                      : -tx.amount;
+                }
+              }
+            } else if (tx.date.year == occDate.year &&
+                tx.date.month == occDate.month &&
+                tx.date.day == occDate.day) {
+              if (bill.type == BillType.expense) {
+                totalPaid += (tx.type == TransactionType.expense)
+                    ? tx.amount
+                    : -tx.amount;
+              } else {
+                totalPaid += (tx.type == TransactionType.income)
+                    ? tx.amount
+                    : -tx.amount;
+              }
+            } else if (tx.description.contains(occDateStr)) {
               if (bill.type == BillType.expense) {
                 totalPaid += (tx.type == TransactionType.expense)
                     ? tx.amount
@@ -3184,50 +3412,27 @@ class DatabaseService {
                     : -tx.amount;
               }
             }
-          } else if (tx.date.year == occDate.year &&
-              tx.date.month == occDate.month &&
-              tx.date.day == occDate.day) {
-            if (bill.type == BillType.expense) {
-              totalPaid += (tx.type == TransactionType.expense)
-                  ? tx.amount
-                  : -tx.amount;
-            } else {
-              totalPaid += (tx.type == TransactionType.income)
-                  ? tx.amount
-                  : -tx.amount;
-            }
-          } else if (tx.description.contains(occDateStr)) {
-            if (bill.type == BillType.expense) {
-              totalPaid += (tx.type == TransactionType.expense)
-                  ? tx.amount
-                  : -tx.amount;
-            } else {
-              totalPaid += (tx.type == TransactionType.income)
-                  ? tx.amount
-                  : -tx.amount;
-            }
           }
-        }
 
-        PaymentStatus newStatus;
-        if (totalPaid <= 0) {
-          newStatus = PaymentStatus.unpaid;
-        } else if (totalPaid >= (bill.amount - 0.01)) {
-          newStatus = PaymentStatus.paid;
-        } else {
-          newStatus = PaymentStatus.partial;
-        }
+          PaymentStatus newStatus;
+          if (totalPaid <= 0) {
+            newStatus = PaymentStatus.unpaid;
+          } else if (totalPaid >= (bill.amount - 0.01)) {
+            newStatus = PaymentStatus.paid;
+          } else {
+            newStatus = PaymentStatus.partial;
+          }
 
-        // Persist the occurrence status
-        await setBillOccurrenceStatus(
-          bill.id,
-          occDate,
-          newStatus == PaymentStatus.paid,
-          newStatus,
-        );
+          // Persist the occurrence status
+          await setBillOccurrenceStatus(
+            bill.id,
+            occDate,
+            newStatus == PaymentStatus.paid,
+            newStatus,
+          );
+        }
       }
-    }
-      });
+    });
   }
 
   /// Upsert remote snapshot data into local storage without triggering
@@ -3242,497 +3447,504 @@ class DatabaseService {
     List<Map<String, dynamic>> payments = const [],
   }) {
     return AccountOperations.run(() async {
-    bool accountsChanged = false;
-    bool billsChanged = false;
-    bool transactionsChanged = false;
-    bool categoriesChanged = false;
-    bool payeesChanged = false;
-    final deletedAccountIds = _getDeletedAccountIds().toSet();
-    final deletedBillIds = _getDeletedBillIds().toSet();
-    final deletedCategoryIds = _getDeletedCategoryIds().toSet();
-    final deletedTransactionIds = _getDeletedTransactionIds().toSet();
-    final recurrenceEndOverrides = _getBillRecurrenceEndOverrides();
-    final locallyModifiedBillIds = _getLocallyModifiedBillIds().toSet();
+      bool accountsChanged = false;
+      bool billsChanged = false;
+      bool transactionsChanged = false;
+      bool categoriesChanged = false;
+      bool payeesChanged = false;
+      final deletedAccountIds = _getDeletedAccountIds().toSet();
+      final deletedBillIds = _getDeletedBillIds().toSet();
+      final deletedCategoryIds = _getDeletedCategoryIds().toSet();
+      final deletedTransactionIds = _getDeletedTransactionIds().toSet();
+      final recurrenceEndOverrides = _getBillRecurrenceEndOverrides();
+      final locallyModifiedBillIds = _getLocallyModifiedBillIds().toSet();
 
-    final replaceInstallSeeds = CloudRestorePolicy.isAutomaticRestoreTarget(
-      accounts: getAllAccounts(),
-      hasBills: _billsBox.isNotEmpty,
-      hasTransactions: _transactionBox.isNotEmpty,
-      hasPayees: getAllPayees().isNotEmpty,
-      hasCustomCategories: _categoryBox.values.any(
-        (category) => !category.isDefault,
-      ),
-    );
+      final replaceInstallSeeds = CloudRestorePolicy.isAutomaticRestoreTarget(
+        accounts: getAllAccounts(),
+        hasBills: _billsBox.isNotEmpty,
+        hasTransactions: _transactionBox.isNotEmpty,
+        hasPayees: getAllPayees().isNotEmpty,
+        hasCustomCategories: _categoryBox.values.any(
+          (category) => !category.isDefault,
+        ),
+      );
 
-    // Avoid keeping fresh-install IDs alongside the IDs from the backup.
-    // Only untouched seed data is removed; user-created local data makes
-    // replaceInstallSeeds false and is preserved by the merge below.
-    if (replaceInstallSeeds) {
-      if (accounts.isNotEmpty && _accountBox.isNotEmpty) {
-        await _accountBox.clear();
-        accountsChanged = true;
-      }
-      if (categories.isNotEmpty && _categoryBox.isNotEmpty) {
-        await _categoryBox.clear();
-        categoriesChanged = true;
-      }
-    }
-
-    if (accounts.isNotEmpty) {
-      for (final account in accounts) {
-        final accountId = account.id.trim();
-        if (accountId.isEmpty) continue;
-        if (deletedAccountIds.contains(accountId)) {
-          // Keep local delete authoritative until explicitly recreated.
-          if (_accountBox.containsKey(accountId)) {
-            await _accountBox.delete(accountId);
-          }
-          continue;
+      // Avoid keeping fresh-install IDs alongside the IDs from the backup.
+      // Only untouched seed data is removed; user-created local data makes
+      // replaceInstallSeeds false and is preserved by the merge below.
+      if (replaceInstallSeeds) {
+        if (accounts.isNotEmpty && _accountBox.isNotEmpty) {
+          await _accountBox.clear();
+          accountsChanged = true;
         }
-        final existing = _accountBox.get(account.id);
-        final incomingInstitution = (account.institution ?? '').trim();
-        final incomingDescription = (account.description ?? '').trim();
-        final existingInstitution = (existing?.institution ?? '').trim();
-        final existingDescription = (existing?.description ?? '').trim();
-        final shouldKeepArchivedLocal =
-            existing != null &&
-            existing.isActive == false &&
-            account.isActive == true;
-
-        Account toPersist = account;
-        if (existing != null &&
-            incomingInstitution.isEmpty &&
-            incomingDescription.isEmpty) {
-          toPersist = toPersist.copyWith(
-            institution: existingInstitution.isNotEmpty
-                ? existingInstitution
-                : null,
-            description: existingDescription.isNotEmpty
-                ? existingDescription
-                : null,
-          );
+        if (categories.isNotEmpty && _categoryBox.isNotEmpty) {
+          await _categoryBox.clear();
+          categoriesChanged = true;
         }
-        if (shouldKeepArchivedLocal) {
-          toPersist = toPersist.copyWith(isActive: false);
-        }
-
-        await _accountBox.put(toPersist.id, toPersist);
-      }
-      await _accountBox.flush();
-      accountsChanged = true;
-    }
-
-    if (categories.isNotEmpty) {
-      bool looksOpaque(String value) {
-        final v = value.trim();
-        if (v.isEmpty) return false;
-        final uuid = RegExp(
-          r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-        );
-        if (uuid.hasMatch(v)) return true;
-        final longToken = RegExp(r'^[A-Za-z0-9_-]{16,}$');
-        return longToken.hasMatch(v);
       }
 
-      for (final category in categories) {
-        final categoryId = category.id.trim();
-        if (categoryId.isEmpty) continue;
-        if (deletedCategoryIds.contains(categoryId)) {
-          if (_categoryBox.containsKey(categoryId)) {
-            await _categoryBox.delete(categoryId);
-          }
-          continue;
-        }
-        final existing = _categoryBox.get(category.id);
-        final incomingName = category.name.trim();
-        final existingName = (existing?.name ?? '').trim();
-
-        final incomingLooksLikeId =
-            incomingName.isEmpty ||
-            incomingName == category.id ||
-            looksOpaque(incomingName);
-        final existingIsReadable =
-            existingName.isNotEmpty &&
-            existingName != category.id &&
-            !looksOpaque(existingName);
-
-        final toPersist =
-            (existing != null && incomingLooksLikeId && existingIsReadable)
-            ? category.copyWith(name: existingName)
-            : category;
-
-        await _categoryBox.put(category.id, toPersist);
-      }
-      await _categoryBox.flush();
-      categoriesChanged = true;
-    }
-
-    if (bills.isNotEmpty) {
-      for (final bill in bills) {
-        final billId = bill.id.trim();
-        if (billId.isEmpty) continue;
-        if (deletedBillIds.contains(billId)) {
-          if (_billsBox.containsKey(billId)) {
-            await _billsBox.delete(billId);
-          }
-          continue;
-        }
-        final existing = _billsBox.get(billId);
-        if (existing != null && locallyModifiedBillIds.contains(billId)) {
-          if (_billMatches(existing, bill)) {
-            await _removeLocallyModifiedBillId(billId);
-          } else {
+      if (accounts.isNotEmpty) {
+        for (final account in accounts) {
+          final accountId = account.id.trim();
+          if (accountId.isEmpty) continue;
+          if (deletedAccountIds.contains(accountId)) {
+            // Keep local delete authoritative until explicitly recreated.
+            if (_accountBox.containsKey(accountId)) {
+              await _accountBox.delete(accountId);
+            }
             continue;
           }
-        }
-        Bill toPersist = bill;
-        final localCutoff = bill.recurrence == Recurrence.none
-            ? null
-            : recurrenceEndOverrides[billId];
-        if (localCutoff != null) {
-          final remoteEnd = bill.recurrenceEndDate;
-          if (remoteEnd == null || remoteEnd.isAfter(localCutoff)) {
-            toPersist = bill.copyWith(recurrenceEndDate: localCutoff);
-          }
-        }
-        await _billsBox.put(toPersist.id, toPersist);
-      }
-      await _billsBox.flush();
-      billsChanged = true;
-    }
+          final existing = _accountBox.get(account.id);
+          final incomingInstitution = (account.institution ?? '').trim();
+          final incomingDescription = (account.description ?? '').trim();
+          final existingInstitution = (existing?.institution ?? '').trim();
+          final existingDescription = (existing?.description ?? '').trim();
+          final shouldKeepArchivedLocal =
+              existing != null &&
+              existing.isActive == false &&
+              account.isActive == true;
 
-    if (transactions.isNotEmpty) {
-      for (final tx in transactions) {
-        final txId = tx.id.trim();
-        if (txId.isEmpty) continue;
-        if (deletedTransactionIds.contains(txId)) {
-          if (_transactionBox.containsKey(txId)) {
-            await _transactionBox.delete(txId);
-          }
-          continue;
-        }
-        final existing = _transactionBox.get(tx.id);
-        Transaction toPersist =
-            (tx.cleared == null && existing?.cleared != null)
-            ? tx.copyWith(cleared: existing!.cleared)
-            : tx;
-
-        if (existing != null) {
-          final incomingCategoryId = tx.categoryId.trim();
-          final existingCategoryId = existing.categoryId.trim();
-          final incomingCategoryName = (tx.categoryName ?? '').trim();
-          final existingCategoryName = (existing.categoryName ?? '').trim();
-
-          final remoteCategoryMissingOrOpaque =
-              incomingCategoryId.isEmpty ||
-              (incomingCategoryName.isEmpty &&
-                  _looksLikeOpaqueId(incomingCategoryId));
-
-          final localCategoryIsNewer =
-              existing.updatedAt.isAfter(tx.updatedAt) &&
-              existingCategoryId.isNotEmpty &&
-              existingCategoryId != incomingCategoryId;
-
-          if (remoteCategoryMissingOrOpaque || localCategoryIsNewer) {
+          Account toPersist = account;
+          if (existing != null &&
+              incomingInstitution.isEmpty &&
+              incomingDescription.isEmpty) {
             toPersist = toPersist.copyWith(
-              categoryId: existingCategoryId,
-              categoryName: existingCategoryName.isEmpty
-                  ? null
-                  : existingCategoryName,
+              institution: existingInstitution.isNotEmpty
+                  ? existingInstitution
+                  : null,
+              description: existingDescription.isNotEmpty
+                  ? existingDescription
+                  : null,
             );
           }
-        }
-
-        await _transactionBox.put(toPersist.id, toPersist);
-      }
-      await _transactionBox.flush();
-      transactionsChanged = true;
-    }
-
-    // Ensure imported transactions have friendly category names after
-    // categories and transactions are written.
-    final categoryNamesUpdated = await migrateLegacyTransactionCategoryNames(
-      force: true,
-    );
-    if (categoryNamesUpdated > 0) {
-      transactionsChanged = true;
-    }
-
-    final categoryLinksUpdated =
-        await migrateLegacyTransactionCategoryResolution(force: true);
-    if (categoryLinksUpdated > 0) {
-      transactionsChanged = true;
-    }
-
-    if (payments.isNotEmpty) {
-      for (final raw in payments) {
-        try {
-          final billId = (raw['billId'] ?? raw['bill_id'] ?? '').toString();
-          final dateRaw =
-              raw['occurrenceDate'] ??
-              raw['paymentDate'] ??
-              raw['date'] ??
-              raw['dueDate'];
-          if (billId.isEmpty || dateRaw == null) continue;
-
-          final date = DateTime.tryParse(dateRaw.toString());
-          if (date == null) continue;
-
-          final statusRaw = (raw['paymentStatus'] ?? raw['status'] ?? '')
-              .toString()
-              .toLowerCase();
-          final isPaidRaw = raw['isPaid'];
-          final bool isPaid = isPaidRaw == true || statusRaw == 'paid';
-          final PaymentStatus status = statusRaw == 'partial'
-              ? PaymentStatus.partial
-              : (isPaid ? PaymentStatus.paid : PaymentStatus.unpaid);
-
-          final key = _occurrenceKey(
-            billId,
-            DateTime(date.year, date.month, date.day),
-          );
-          await _billOccurrenceBox.put(key, {
-            'isPaid': isPaid,
-            'paymentStatus': status.index,
-          });
-          billsChanged = true;
-        } catch (_) {}
-      }
-      await _billOccurrenceBox.flush();
-    }
-
-    if (payees.isNotEmpty || payers.isNotEmpty) {
-      final merged = <String, Map<String, dynamic>>{};
-
-      bool looksOpaque(String value) {
-        final v = value.trim();
-        if (v.isEmpty) return false;
-        final uuid = RegExp(
-          r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
-        );
-        if (uuid.hasMatch(v)) return true;
-        final longToken = RegExp(r'^[A-Za-z0-9_-]{16,}$');
-        return longToken.hasMatch(v);
-      }
-
-      void mergeContacts(
-        List<Map<String, dynamic>> entries,
-        String defaultType,
-      ) {
-        for (final item in entries) {
-          final id = (item['id'] ?? '').toString().trim();
-          final name = (item['name'] ?? '').toString().trim();
-          if (id.isEmpty || name.isEmpty) continue;
-          final existing = merged[id];
-          final rawCategoryId = item['categoryId']?.toString().trim();
-          final incomingCategoryId =
-              rawCategoryId == null ||
-                  rawCategoryId.isEmpty ||
-                  rawCategoryId.toLowerCase() == 'null'
-              ? null
-              : rawCategoryId;
-          final rawExistingCategoryId = existing?['categoryId']
-              ?.toString()
-              .trim();
-          final existingCategoryId =
-              rawExistingCategoryId == null ||
-                  rawExistingCategoryId.isEmpty ||
-                  rawExistingCategoryId.toLowerCase() == 'null'
-              ? null
-              : rawExistingCategoryId;
-          final incomingLooksLikeId = name == id || looksOpaque(name);
-          final existingName = (existing?['name'] ?? '').toString().trim();
-          final existingIsGood =
-              existingName.isNotEmpty &&
-              existingName != id &&
-              !looksOpaque(existingName);
-
-          // Keep existing readable names; do not replace with opaque/id-like names.
-          if (existing != null && incomingLooksLikeId && existingIsGood) {
-            continue;
+          if (shouldKeepArchivedLocal) {
+            toPersist = toPersist.copyWith(isActive: false);
           }
 
-          merged[id] = {
-            'id': id,
-            'name': name,
-            'type': (item['type'] ?? defaultType).toString(),
-            'categoryId': incomingCategoryId ?? existingCategoryId,
-          };
+          await _accountBox.put(toPersist.id, toPersist);
         }
+        await _accountBox.flush();
+        accountsChanged = true;
       }
 
-      mergeContacts(getAllPayees(), 'payee');
-      mergeContacts(payees, 'payee');
-      mergeContacts(payers, 'payer');
+      if (categories.isNotEmpty) {
+        bool looksOpaque(String value) {
+          final v = value.trim();
+          if (v.isEmpty) return false;
+          final uuid = RegExp(
+            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+          );
+          if (uuid.hasMatch(v)) return true;
+          final longToken = RegExp(r'^[A-Za-z0-9_-]{16,}$');
+          return longToken.hasMatch(v);
+        }
 
-      await _settingsBox.put('payees', merged.values.toList());
-      await _settingsBox.flush();
-      payeesChanged = true;
-    }
+        for (final category in categories) {
+          final categoryId = category.id.trim();
+          if (categoryId.isEmpty) continue;
+          if (deletedCategoryIds.contains(categoryId)) {
+            if (_categoryBox.containsKey(categoryId)) {
+              await _categoryBox.delete(categoryId);
+            }
+            continue;
+          }
+          final existing = _categoryBox.get(category.id);
+          final incomingName = category.name.trim();
+          final existingName = (existing?.name ?? '').trim();
 
-    if (accountsChanged) accountsVersion.value++;
-    if (categoriesChanged) categoriesVersion.value++;
-    if (billsChanged) billsVersion.value++;
-    if (transactionsChanged) transactionsVersion.value++;
-    if (payeesChanged) payeesVersion.value++;
-      });
+          final incomingLooksLikeId =
+              incomingName.isEmpty ||
+              incomingName == category.id ||
+              looksOpaque(incomingName);
+          final existingIsReadable =
+              existingName.isNotEmpty &&
+              existingName != category.id &&
+              !looksOpaque(existingName);
+
+          final toPersist =
+              (existing != null && incomingLooksLikeId && existingIsReadable)
+              ? category.copyWith(name: existingName)
+              : category;
+
+          await _categoryBox.put(category.id, toPersist);
+        }
+        await _categoryBox.flush();
+        categoriesChanged = true;
+      }
+
+      if (bills.isNotEmpty) {
+        for (final bill in bills) {
+          final billId = bill.id.trim();
+          if (billId.isEmpty) continue;
+          if (deletedBillIds.contains(billId)) {
+            if (_billsBox.containsKey(billId)) {
+              await _billsBox.delete(billId);
+            }
+            continue;
+          }
+          final existing = _billsBox.get(billId);
+          if (existing != null && locallyModifiedBillIds.contains(billId)) {
+            if (_billMatches(existing, bill)) {
+              await _removeLocallyModifiedBillId(billId);
+            } else {
+              continue;
+            }
+          }
+          Bill toPersist = bill;
+          final localCutoff = bill.recurrence == Recurrence.none
+              ? null
+              : recurrenceEndOverrides[billId];
+          if (localCutoff != null) {
+            final remoteEnd = bill.recurrenceEndDate;
+            if (remoteEnd == null || remoteEnd.isAfter(localCutoff)) {
+              toPersist = bill.copyWith(recurrenceEndDate: localCutoff);
+            }
+          }
+          await _billsBox.put(toPersist.id, toPersist);
+        }
+        await _billsBox.flush();
+        billsChanged = true;
+      }
+
+      if (transactions.isNotEmpty) {
+        for (final tx in transactions) {
+          final txId = tx.id.trim();
+          if (txId.isEmpty) continue;
+          if (deletedTransactionIds.contains(txId)) {
+            if (_transactionBox.containsKey(txId)) {
+              await _transactionBox.delete(txId);
+            }
+            continue;
+          }
+          final existing = _transactionBox.get(tx.id);
+          Transaction toPersist =
+              (tx.cleared == null && existing?.cleared != null)
+              ? tx.copyWith(cleared: existing!.cleared)
+              : tx;
+
+          if (existing != null) {
+            final incomingCategoryId = tx.categoryId.trim();
+            final existingCategoryId = existing.categoryId.trim();
+            final incomingCategoryName = (tx.categoryName ?? '').trim();
+            final existingCategoryName = (existing.categoryName ?? '').trim();
+
+            final remoteCategoryMissingOrOpaque =
+                incomingCategoryId.isEmpty ||
+                (incomingCategoryName.isEmpty &&
+                    _looksLikeOpaqueId(incomingCategoryId));
+
+            final localCategoryIsNewer =
+                existing.updatedAt.isAfter(tx.updatedAt) &&
+                existingCategoryId.isNotEmpty &&
+                existingCategoryId != incomingCategoryId;
+
+            if (remoteCategoryMissingOrOpaque || localCategoryIsNewer) {
+              toPersist = toPersist.copyWith(
+                categoryId: existingCategoryId,
+                categoryName: existingCategoryName.isEmpty
+                    ? null
+                    : existingCategoryName,
+              );
+            }
+          }
+
+          await _transactionBox.put(toPersist.id, toPersist);
+        }
+        await _transactionBox.flush();
+        transactionsChanged = true;
+      }
+
+      // Ensure imported transactions have friendly category names after
+      // categories and transactions are written.
+      final categoryNamesUpdated = await migrateLegacyTransactionCategoryNames(
+        force: true,
+      );
+      if (categoryNamesUpdated > 0) {
+        transactionsChanged = true;
+      }
+
+      final categoryLinksUpdated =
+          await migrateLegacyTransactionCategoryResolution(force: true);
+      if (categoryLinksUpdated > 0) {
+        transactionsChanged = true;
+      }
+
+      if (payments.isNotEmpty) {
+        for (final raw in payments) {
+          try {
+            final billId = (raw['billId'] ?? raw['bill_id'] ?? '').toString();
+            final dateRaw =
+                raw['occurrenceDate'] ??
+                raw['paymentDate'] ??
+                raw['date'] ??
+                raw['dueDate'];
+            if (billId.isEmpty || dateRaw == null) continue;
+
+            final date = DateTime.tryParse(dateRaw.toString());
+            if (date == null) continue;
+
+            final statusRaw = (raw['paymentStatus'] ?? raw['status'] ?? '')
+                .toString()
+                .toLowerCase();
+            final isPaidRaw = raw['isPaid'];
+            final bool isPaid = isPaidRaw == true || statusRaw == 'paid';
+            final PaymentStatus status = statusRaw == 'partial'
+                ? PaymentStatus.partial
+                : (isPaid ? PaymentStatus.paid : PaymentStatus.unpaid);
+
+            final key = _occurrenceKey(
+              billId,
+              DateTime(date.year, date.month, date.day),
+            );
+            await _billOccurrenceBox.put(key, {
+              'isPaid': isPaid,
+              'paymentStatus': status.index,
+            });
+            billsChanged = true;
+          } catch (_) {}
+        }
+        await _billOccurrenceBox.flush();
+      }
+
+      if (payees.isNotEmpty || payers.isNotEmpty) {
+        final merged = <String, Map<String, dynamic>>{};
+
+        bool looksOpaque(String value) {
+          final v = value.trim();
+          if (v.isEmpty) return false;
+          final uuid = RegExp(
+            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+          );
+          if (uuid.hasMatch(v)) return true;
+          final longToken = RegExp(r'^[A-Za-z0-9_-]{16,}$');
+          return longToken.hasMatch(v);
+        }
+
+        void mergeContacts(
+          List<Map<String, dynamic>> entries,
+          String defaultType,
+        ) {
+          for (final item in entries) {
+            final id = (item['id'] ?? '').toString().trim();
+            final name = (item['name'] ?? '').toString().trim();
+            if (id.isEmpty || name.isEmpty) continue;
+            final existing = merged[id];
+            final rawCategoryId = item['categoryId']?.toString().trim();
+            final incomingCategoryId =
+                rawCategoryId == null ||
+                    rawCategoryId.isEmpty ||
+                    rawCategoryId.toLowerCase() == 'null'
+                ? null
+                : rawCategoryId;
+            final rawExistingCategoryId = existing?['categoryId']
+                ?.toString()
+                .trim();
+            final existingCategoryId =
+                rawExistingCategoryId == null ||
+                    rawExistingCategoryId.isEmpty ||
+                    rawExistingCategoryId.toLowerCase() == 'null'
+                ? null
+                : rawExistingCategoryId;
+            final incomingLooksLikeId = name == id || looksOpaque(name);
+            final existingName = (existing?['name'] ?? '').toString().trim();
+            final existingIsGood =
+                existingName.isNotEmpty &&
+                existingName != id &&
+                !looksOpaque(existingName);
+
+            // Keep existing readable names; do not replace with opaque/id-like names.
+            if (existing != null && incomingLooksLikeId && existingIsGood) {
+              continue;
+            }
+
+            merged[id] = {
+              'id': id,
+              'name': name,
+              'type': (item['type'] ?? defaultType).toString(),
+              'categoryId': incomingCategoryId ?? existingCategoryId,
+            };
+          }
+        }
+
+        mergeContacts(getAllPayees(), 'payee');
+        mergeContacts(payees, 'payee');
+        mergeContacts(payers, 'payer');
+
+        await _settingsBox.put('payees', merged.values.toList());
+        await _settingsBox.flush();
+        payeesChanged = true;
+      }
+
+      if (accountsChanged) accountsVersion.value++;
+      if (categoriesChanged) categoriesVersion.value++;
+      if (billsChanged) billsVersion.value++;
+      if (transactionsChanged) transactionsVersion.value++;
+      if (payeesChanged) payeesVersion.value++;
+    });
   }
 
   static Future<void> clearAccountsOnly() {
     return AccountOperations.run(() async {
-    final bills = _billsBox.values.toList();
-    var billsChanged = 0;
-    for (final bill in bills) {
-      final hasAccountLink =
-          (bill.accountId ?? '').trim().isNotEmpty ||
-          (bill.fromAccountId ?? '').trim().isNotEmpty ||
-          (bill.toAccountId ?? '').trim().isNotEmpty;
-      if (!hasAccountLink) continue;
+      final bills = _billsBox.values.toList();
+      var billsChanged = 0;
+      for (final bill in bills) {
+        final hasAccountLink =
+            (bill.accountId ?? '').trim().isNotEmpty ||
+            (bill.fromAccountId ?? '').trim().isNotEmpty ||
+            (bill.toAccountId ?? '').trim().isNotEmpty;
+        if (!hasAccountLink) continue;
 
-      await _billsBox.put(
-        bill.id,
-        bill.copyWith(accountId: null, fromAccountId: null, toAccountId: null),
-      );
-      billsChanged++;
-    }
+        await _billsBox.put(
+          bill.id,
+          bill.copyWith(
+            accountId: null,
+            fromAccountId: null,
+            toAccountId: null,
+          ),
+        );
+        billsChanged++;
+      }
 
-    final hadTransactions = _transactionBox.isNotEmpty;
-    await _transactionBox.clear();
-    await _transactionBox.flush();
-    await _billOccurrenceBox.clear();
-    await _billOccurrenceBox.flush();
-    await _settingsBox.put(_hiddenTransactionsKey, <dynamic>[]);
+      final hadTransactions = _transactionBox.isNotEmpty;
+      await _transactionBox.clear();
+      await _transactionBox.flush();
+      await _billOccurrenceBox.clear();
+      await _billOccurrenceBox.flush();
+      await _settingsBox.put(_hiddenTransactionsKey, <dynamic>[]);
 
-    await _accountBox.clear();
-    await _accountBox.flush();
+      await _accountBox.clear();
+      await _accountBox.flush();
 
-    if (billsChanged > 0) {
-      await _billsBox.flush();
-      billsVersion.value++;
-    }
-    if (hadTransactions) {
-      transactionsVersion.value++;
-    }
+      if (billsChanged > 0) {
+        await _billsBox.flush();
+        billsVersion.value++;
+      }
+      if (hadTransactions) {
+        transactionsVersion.value++;
+      }
 
-    final keysToDelete = _settingsBox.keys
-        .where((key) => key.toString().startsWith('initialBalance:'))
-        .toList();
-    for (final key in keysToDelete) {
-      await _settingsBox.delete(key);
-    }
-    await _settingsBox.put('accountOrder', <dynamic>[]);
-    await _settingsBox.flush();
+      final keysToDelete = _settingsBox.keys
+          .where((key) => key.toString().startsWith('initialBalance:'))
+          .toList();
+      for (final key in keysToDelete) {
+        await _settingsBox.delete(key);
+      }
+      await _settingsBox.put('accountOrder', <dynamic>[]);
+      await _settingsBox.flush();
 
-    accountsVersion.value++;
-      });
+      accountsVersion.value++;
+    });
   }
 
   static Future<void> clearTransactionsOnly() {
     return AccountOperations.run(() async {
-    await _transactionBox.clear();
-    await _transactionBox.flush();
-    await _billOccurrenceBox.clear();
-    await _billOccurrenceBox.flush();
-    await _settingsBox.put(_hiddenTransactionsKey, <dynamic>[]);
-    await _settingsBox.flush();
+      await _transactionBox.clear();
+      await _transactionBox.flush();
+      await _billOccurrenceBox.clear();
+      await _billOccurrenceBox.flush();
+      await _settingsBox.put(_hiddenTransactionsKey, <dynamic>[]);
+      await _settingsBox.flush();
 
-    transactionsVersion.value++;
-      });
+      transactionsVersion.value++;
+    });
   }
 
   static Future<void> clearBillsOnly({required bool includePayments}) {
     return AccountOperations.run(() async {
-    var transactionsChanged = 0;
+      var transactionsChanged = 0;
 
-    if (includePayments) {
-      final idsToDelete = _transactionBox.values
-          .where((tx) => (tx.billId ?? '').trim().isNotEmpty)
-          .map((tx) => tx.id)
-          .toSet();
-      for (final id in idsToDelete) {
-        await _transactionBox.delete(id);
+      if (includePayments) {
+        final idsToDelete = _transactionBox.values
+            .where((tx) => (tx.billId ?? '').trim().isNotEmpty)
+            .map((tx) => tx.id)
+            .toSet();
+        for (final id in idsToDelete) {
+          await _transactionBox.delete(id);
+        }
+        if (idsToDelete.isNotEmpty) {
+          final hidden = getHiddenTransactionIds()
+              .where((id) => !idsToDelete.contains(id))
+              .toList();
+          await _settingsBox.put(_hiddenTransactionsKey, hidden);
+          transactionsChanged = idsToDelete.length;
+        }
+      } else {
+        for (final tx in _transactionBox.values) {
+          if ((tx.billId ?? '').trim().isEmpty) continue;
+          await _transactionBox.put(
+            tx.id,
+            tx.copyWith(
+              billId: null,
+              occurrenceDate: null,
+              paymentFor: null,
+              updatedAt: DateTime.now(),
+            ),
+          );
+          transactionsChanged++;
+        }
       }
-      if (idsToDelete.isNotEmpty) {
-        final hidden = getHiddenTransactionIds()
-            .where((id) => !idsToDelete.contains(id))
-            .toList();
-        await _settingsBox.put(_hiddenTransactionsKey, hidden);
-        transactionsChanged = idsToDelete.length;
-      }
-    } else {
-      for (final tx in _transactionBox.values) {
-        if ((tx.billId ?? '').trim().isEmpty) continue;
-        await _transactionBox.put(
-          tx.id,
-          tx.copyWith(
-            billId: null,
-            occurrenceDate: null,
-            paymentFor: null,
-            updatedAt: DateTime.now(),
-          ),
-        );
-        transactionsChanged++;
-      }
-    }
 
-    await _billsBox.clear();
-    await _billsBox.flush();
-    await _billOccurrenceBox.clear();
-    await _billOccurrenceBox.flush();
-    await _settingsBox.put(_billRecurrenceEndOverridesKey, <String, String>{});
-    await _settingsBox.put(_locallyModifiedBillsKey, <dynamic>[]);
-    await _settingsBox.flush();
+      await _billsBox.clear();
+      await _billsBox.flush();
+      await _billOccurrenceBox.clear();
+      await _billOccurrenceBox.flush();
+      await _settingsBox.put(
+        _billRecurrenceEndOverridesKey,
+        <String, String>{},
+      );
+      await _settingsBox.put(_locallyModifiedBillsKey, <dynamic>[]);
+      await _settingsBox.flush();
 
-    if (transactionsChanged > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
-    billsVersion.value++;
-      });
+      if (transactionsChanged > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
+      }
+      billsVersion.value++;
+    });
   }
 
   static Future<void> clearPayeesAndPayersOnly() {
     return AccountOperations.run(() async {
-    var transactionsChanged = 0;
-    for (final tx in _transactionBox.values) {
-      final hasPayee = (tx.payeeId ?? '').trim().isNotEmpty;
-      final hasPayer = (tx.payerId ?? '').trim().isNotEmpty;
-      if (!hasPayee && !hasPayer) continue;
-      await _transactionBox.put(
-        tx.id,
-        tx.copyWith(payeeId: null, payerId: null, updatedAt: DateTime.now()),
-      );
-      transactionsChanged++;
-    }
+      var transactionsChanged = 0;
+      for (final tx in _transactionBox.values) {
+        final hasPayee = (tx.payeeId ?? '').trim().isNotEmpty;
+        final hasPayer = (tx.payerId ?? '').trim().isNotEmpty;
+        if (!hasPayee && !hasPayer) continue;
+        await _transactionBox.put(
+          tx.id,
+          tx.copyWith(payeeId: null, payerId: null, updatedAt: DateTime.now()),
+        );
+        transactionsChanged++;
+      }
 
-    var billsChanged = 0;
-    for (final bill in _billsBox.values) {
-      if ((bill.payeeId ?? '').trim().isEmpty) continue;
-      await _billsBox.put(bill.id, bill.copyWith(payeeId: null));
-      billsChanged++;
-    }
+      var billsChanged = 0;
+      for (final bill in _billsBox.values) {
+        if ((bill.payeeId ?? '').trim().isEmpty) continue;
+        await _billsBox.put(bill.id, bill.copyWith(payeeId: null));
+        billsChanged++;
+      }
 
-    await _settingsBox.put('payees', <dynamic>[]);
-    await _settingsBox.flush();
+      await _settingsBox.put('payees', <dynamic>[]);
+      await _settingsBox.flush();
 
-    if (transactionsChanged > 0) {
-      await _transactionBox.flush();
-      transactionsVersion.value++;
-    }
-    if (billsChanged > 0) {
-      await _billsBox.flush();
-      billsVersion.value++;
-    }
-    payeesVersion.value++;
-      });
+      if (transactionsChanged > 0) {
+        await _transactionBox.flush();
+        transactionsVersion.value++;
+      }
+      if (billsChanged > 0) {
+        await _billsBox.flush();
+        billsVersion.value++;
+      }
+      payeesVersion.value++;
+    });
   }
 
   static Future<void> clearCategoriesOnly() {
     return AccountOperations.run(() async {
-    await _categoryBox.clear();
-    await _categoryBox.flush();
-    categoriesVersion.value++;
-      });
+      await _categoryBox.clear();
+      await _categoryBox.flush();
+      categoriesVersion.value++;
+    });
   }
 
   /// Converts supported Hive values to JSON without silently losing data.
@@ -4186,95 +4398,98 @@ class DatabaseService {
   /// Does not delete or modify the recovery file.
   static Future<Map<String, dynamic>> prepareLocalRestoreRecoveryData() {
     return AccountOperations.run(() async {
-    // Read and validate the saved recovery file.
-    final snapshot = await readLocalRestoreRecoveryFile();
+      // Read and validate the saved recovery file.
+      final snapshot = await readLocalRestoreRecoveryFile();
 
-    Map<String, T> reconstructRecords<T>(
-      String section,
-      T Function(Map<String, dynamic>) fromJson,
-    ) {
-      final rawRecords = snapshot[section];
+      Map<String, T> reconstructRecords<T>(
+        String section,
+        T Function(Map<String, dynamic>) fromJson,
+      ) {
+        final rawRecords = snapshot[section];
 
-      if (rawRecords is! List) {
-        throw FormatException('Recovery section "$section" is missing.');
+        if (rawRecords is! List) {
+          throw FormatException('Recovery section "$section" is missing.');
+        }
+
+        final reconstructed = <String, T>{};
+
+        for (final rawRecord in rawRecords) {
+          if (rawRecord is! Map) {
+            throw FormatException('Invalid recovery record in "$section".');
+          }
+
+          final record = Map<String, dynamic>.from(rawRecord);
+
+          final hiveKey = record['hiveKey'];
+
+          if (hiveKey is! String || hiveKey.trim().isEmpty) {
+            throw FormatException('Invalid Hive key in "$section".');
+          }
+
+          final rawData = record['data'];
+
+          if (rawData is! Map) {
+            throw FormatException('Invalid model data in "$section".');
+          }
+
+          final data = Map<String, dynamic>.from(rawData);
+
+          if (reconstructed.containsKey(hiveKey)) {
+            throw FormatException('Duplicate Hive key in "$section".');
+          }
+
+          reconstructed[hiveKey] = fromJson(data);
+        }
+
+        return reconstructed;
       }
 
-      final reconstructed = <String, T>{};
+      // Reconstruct the original typed financial records.
+      final transactions = reconstructRecords<Transaction>(
+        'transactions',
+        Transaction.fromJson,
+      );
 
-      for (final rawRecord in rawRecords) {
-        if (rawRecord is! Map) {
-          throw FormatException('Invalid recovery record in "$section".');
-        }
+      final categories = reconstructRecords<Category>(
+        'categories',
+        Category.fromJson,
+      );
 
-        final record = Map<String, dynamic>.from(rawRecord);
+      final accounts = reconstructRecords<Account>(
+        'accounts',
+        Account.fromJson,
+      );
 
-        final hiveKey = record['hiveKey'];
+      final bills = reconstructRecords<Bill>('bills', Bill.fromRecoveryJson);
 
-        if (hiveKey is! String || hiveKey.trim().isEmpty) {
-          throw FormatException('Invalid Hive key in "$section".');
-        }
+      // Reconstruct settings and bill payment statuses,
+      // including their original serialized value types.
+      final billOccurrences = _decodeRecoveryBox(snapshot['billOccurrences']);
 
-        final rawData = record['data'];
+      final settings = _decodeRecoveryBox(snapshot['settings']);
 
-        if (rawData is! Map) {
-          throw FormatException('Invalid model data in "$section".');
-        }
+      // Verify that all six recovery sections are available.
+      final recovered = <String, dynamic>{
+        'transactions': transactions,
+        'categories': categories,
+        'accounts': accounts,
+        'bills': bills,
+        'billOccurrences': billOccurrences,
+        'settings': settings,
+      };
 
-        final data = Map<String, dynamic>.from(rawData);
+      foundation.debugPrint(
+        'CashSense persistent recovery data reconstructed: '
+        'transactions=${transactions.length}, '
+        'categories=${categories.length}, '
+        'accounts=${accounts.length}, '
+        'bills=${bills.length}, '
+        'billOccurrences=${billOccurrences.length}, '
+        'settings=${settings.length}.',
+      );
 
-        if (reconstructed.containsKey(hiveKey)) {
-          throw FormatException('Duplicate Hive key in "$section".');
-        }
-
-        reconstructed[hiveKey] = fromJson(data);
-      }
-
-      return reconstructed;
-    }
-
-    // Reconstruct the original typed financial records.
-    final transactions = reconstructRecords<Transaction>(
-      'transactions',
-      Transaction.fromJson,
-    );
-
-    final categories = reconstructRecords<Category>(
-      'categories',
-      Category.fromJson,
-    );
-
-    final accounts = reconstructRecords<Account>('accounts', Account.fromJson);
-
-    final bills = reconstructRecords<Bill>('bills', Bill.fromRecoveryJson);
-
-    // Reconstruct settings and bill payment statuses,
-    // including their original serialized value types.
-    final billOccurrences = _decodeRecoveryBox(snapshot['billOccurrences']);
-
-    final settings = _decodeRecoveryBox(snapshot['settings']);
-
-    // Verify that all six recovery sections are available.
-    final recovered = <String, dynamic>{
-      'transactions': transactions,
-      'categories': categories,
-      'accounts': accounts,
-      'bills': bills,
-      'billOccurrences': billOccurrences,
-      'settings': settings,
-    };
-
-    foundation.debugPrint(
-      'CashSense persistent recovery data reconstructed: '
-      'transactions=${transactions.length}, '
-      'categories=${categories.length}, '
-      'accounts=${accounts.length}, '
-      'bills=${bills.length}, '
-      'billOccurrences=${billOccurrences.length}, '
-      'settings=${settings.length}.',
-    );
-
-    return recovered;
-      });
+      return recovered;
+    });
   }
 
   /// Verifies reconstructed recovery data against its saved snapshot.
@@ -4283,165 +4498,164 @@ class DatabaseService {
   /// Does not modify Hive or delete the recovery file.
   static Future<void> verifyPreparedLocalRestoreRecoveryData() {
     return AccountOperations.run(() async {
-    final snapshot = await readLocalRestoreRecoveryFile();
+      final snapshot = await readLocalRestoreRecoveryFile();
 
-    final prepared = await prepareLocalRestoreRecoveryData();
+      final prepared = await prepareLocalRestoreRecoveryData();
 
-    bool sameJson(dynamic left, dynamic right) {
-      if (left is Map && right is Map) {
-        if (left.length != right.length) return false;
+      bool sameJson(dynamic left, dynamic right) {
+        if (left is Map && right is Map) {
+          if (left.length != right.length) return false;
 
-        for (final key in left.keys) {
-          if (!right.containsKey(key) || !sameJson(left[key], right[key])) {
-            return false;
+          for (final key in left.keys) {
+            if (!right.containsKey(key) || !sameJson(left[key], right[key])) {
+              return false;
+            }
           }
+
+          return true;
         }
 
-        return true;
-      }
+        if (left is List && right is List) {
+          if (left.length != right.length) return false;
 
-      if (left is List && right is List) {
-        if (left.length != right.length) return false;
-
-        for (var i = 0; i < left.length; i++) {
-          if (!sameJson(left[i], right[i])) {
-            return false;
+          for (var i = 0; i < left.length; i++) {
+            if (!sameJson(left[i], right[i])) {
+              return false;
+            }
           }
+
+          return true;
         }
 
-        return true;
+        return left == right;
       }
 
-      return left == right;
-    }
+      void verifyRecords<T>(
+        String section,
+        Map<String, dynamic> Function(T) toJson,
+      ) {
+        final expected = snapshot[section] as List;
 
-    void verifyRecords<T>(
-      String section,
-      Map<String, dynamic> Function(T) toJson,
-    ) {
-      final expected = snapshot[section] as List;
+        final actual = Map<String, T>.from(prepared[section] as Map);
 
-      final actual = Map<String, T>.from(prepared[section] as Map);
+        if (expected.length != actual.length) {
+          throw StateError(
+            'Recovery verification failed: '
+            '$section record count mismatch.',
+          );
+        }
 
-      if (expected.length != actual.length) {
+        for (final raw in expected) {
+          final record = Map<String, dynamic>.from(raw as Map);
+
+          final key = record['hiveKey'] as String;
+          final expectedJson = Map<String, dynamic>.from(record['data'] as Map);
+
+          final model = actual[key];
+
+          if (model == null || !sameJson(expectedJson, toJson(model))) {
+            throw StateError(
+              'Recovery verification failed for '
+              '$section record "$key".',
+            );
+          }
+        }
+      }
+
+      verifyRecords<Transaction>(
+        'transactions',
+        (transaction) => transaction.toJson(),
+      );
+
+      verifyRecords<Category>('categories', (category) => category.toJson());
+
+      verifyRecords<Account>('accounts', (account) => account.toJson());
+
+      verifyRecords<Bill>('bills', (bill) => bill.toJson());
+
+      // Re-encode the decoded Hive settings and bill statuses
+      // using the strict recovery serializer.
+      final expectedSettings = snapshot['settings'];
+      final actualSettings = _serializeRecoveryValue(prepared['settings']);
+
+      if (!sameJson(expectedSettings, actualSettings)) {
         throw StateError(
           'Recovery verification failed: '
-          '$section record count mismatch.',
+          'financial settings do not match.',
         );
       }
 
-      for (final raw in expected) {
-        final record = Map<String, dynamic>.from(raw as Map);
+      final expectedOccurrences = snapshot['billOccurrences'];
+      final actualOccurrences = _serializeRecoveryValue(
+        prepared['billOccurrences'],
+      );
 
-        final key = record['hiveKey'] as String;
-        final expectedJson = Map<String, dynamic>.from(record['data'] as Map);
-
-        final model = actual[key];
-
-        if (model == null || !sameJson(expectedJson, toJson(model))) {
-          throw StateError(
-            'Recovery verification failed for '
-            '$section record "$key".',
-          );
-        }
+      if (!sameJson(expectedOccurrences, actualOccurrences)) {
+        throw StateError(
+          'Recovery verification failed: '
+          'bill occurrence statuses do not match.',
+        );
       }
-    }
 
-    verifyRecords<Transaction>(
-      'transactions',
-      (transaction) => transaction.toJson(),
-    );
-
-    verifyRecords<Category>('categories', (category) => category.toJson());
-
-    verifyRecords<Account>('accounts', (account) => account.toJson());
-
-    verifyRecords<Bill>('bills', (bill) => bill.toJson());
-
-    // Re-encode the decoded Hive settings and bill statuses
-    // using the strict recovery serializer.
-    final expectedSettings = snapshot['settings'];
-    final actualSettings = _serializeRecoveryValue(prepared['settings']);
-
-    if (!sameJson(expectedSettings, actualSettings)) {
-      throw StateError(
-        'Recovery verification failed: '
-        'financial settings do not match.',
+      foundation.debugPrint(
+        'CashSense reconstructed local recovery data '
+        'verified successfully. No Hive records changed.',
       );
-    }
-
-    final expectedOccurrences = snapshot['billOccurrences'];
-    final actualOccurrences = _serializeRecoveryValue(
-      prepared['billOccurrences'],
-    );
-
-    if (!sameJson(expectedOccurrences, actualOccurrences)) {
-      throw StateError(
-        'Recovery verification failed: '
-        'bill occurrence statuses do not match.',
-      );
-    }
-
-    foundation.debugPrint(
-      'CashSense reconstructed local recovery data '
-      'verified successfully. No Hive records changed.',
-    );
-      });
+    });
   }
 
   /// Prepares and verifies a complete persistent recovery snapshot.
   ///
   /// This method is read-only. It does not modify Hive records,
   /// delete the recovery file, or perform a restore.
-  static Future<Map<String, dynamic>>
-  prepareVerifiedLocalRestoreRecovery() {
+  static Future<Map<String, dynamic>> prepareVerifiedLocalRestoreRecovery() {
     return AccountOperations.run(() async {
-    // Verify all reconstructed records against the saved file.
-    await verifyPreparedLocalRestoreRecoveryData();
+      // Verify all reconstructed records against the saved file.
+      await verifyPreparedLocalRestoreRecoveryData();
 
-    // Reconstruct the verified financial records.
-    final prepared = await prepareLocalRestoreRecoveryData();
+      // Reconstruct the verified financial records.
+      final prepared = await prepareLocalRestoreRecoveryData();
 
-    final transactions = Map<String, Transaction>.from(
-      prepared['transactions'] as Map,
-    );
+      final transactions = Map<String, Transaction>.from(
+        prepared['transactions'] as Map,
+      );
 
-    final categories = Map<String, Category>.from(
-      prepared['categories'] as Map,
-    );
+      final categories = Map<String, Category>.from(
+        prepared['categories'] as Map,
+      );
 
-    final accounts = Map<String, Account>.from(prepared['accounts'] as Map);
+      final accounts = Map<String, Account>.from(prepared['accounts'] as Map);
 
-    final bills = Map<String, Bill>.from(prepared['bills'] as Map);
+      final bills = Map<String, Bill>.from(prepared['bills'] as Map);
 
-    final billOccurrences = Map<String, dynamic>.from(
-      prepared['billOccurrences'] as Map,
-    );
+      final billOccurrences = Map<String, dynamic>.from(
+        prepared['billOccurrences'] as Map,
+      );
 
-    final settings = Map<String, dynamic>.from(prepared['settings'] as Map);
+      final settings = Map<String, dynamic>.from(prepared['settings'] as Map);
 
-    // Confirm that every required section is reconstructed.
-    final verified = <String, dynamic>{
-      'transactions': transactions,
-      'categories': categories,
-      'accounts': accounts,
-      'bills': bills,
-      'billOccurrences': billOccurrences,
-      'settings': settings,
-    };
+      // Confirm that every required section is reconstructed.
+      final verified = <String, dynamic>{
+        'transactions': transactions,
+        'categories': categories,
+        'accounts': accounts,
+        'bills': bills,
+        'billOccurrences': billOccurrences,
+        'settings': settings,
+      };
 
-    foundation.debugPrint(
-      'CashSense recovery preparation passed: '
-      '${transactions.length} transactions, '
-      '${categories.length} categories, '
-      '${accounts.length} accounts, '
-      '${bills.length} bills, '
-      '${billOccurrences.length} bill statuses, '
-      '${settings.length} settings.',
-    );
+      foundation.debugPrint(
+        'CashSense recovery preparation passed: '
+        '${transactions.length} transactions, '
+        '${categories.length} categories, '
+        '${accounts.length} accounts, '
+        '${bills.length} bills, '
+        '${billOccurrences.length} bill statuses, '
+        '${settings.length} settings.',
+      );
 
-    return verified;
-      });
+      return verified;
+    });
   }
 
   /// Recovers the original local financial data from the
@@ -4455,38 +4669,38 @@ class DatabaseService {
   /// Hive boxes have been opened and before startup migrations.
   static Future<void> recoverOriginalLocalDataFromRecoveryFile() {
     return AccountOperations.run(() async {
-    // Reconstruct and verify every section before modifying Hive.
-    final prepared = await prepareVerifiedLocalRestoreRecovery();
+      // Reconstruct and verify every section before modifying Hive.
+      final prepared = await prepareVerifiedLocalRestoreRecovery();
 
-    // Preserve the recovery file so another attempt remains
-    // possible if the app closes during the recovery process.
-    if (!await hasPendingLocalRestoreRecovery()) {
-      throw StateError(
-        'Cannot recover original local data because '
-        'the persistent recovery file is missing.',
+      // Preserve the recovery file so another attempt remains
+      // possible if the app closes during the recovery process.
+      if (!await hasPendingLocalRestoreRecovery()) {
+        throw StateError(
+          'Cannot recover original local data because '
+          'the persistent recovery file is missing.',
+        );
+      }
+
+      // Reuse the existing local snapshot restoration method.
+      // It restores all six boxes using their original Hive keys
+      // and flushes the recovered records to disk.
+
+      await restoreLocalRestoreSnapshot(prepared);
+
+      // Verify every recovered record against the original
+      // persistent snapshot after all Hive writes are flushed.
+      //
+      // If verification fails, the exception stops recovery.
+      // The persistent recovery file remains available.
+      await verifyRecoveredLocalHiveData();
+
+      foundation.debugPrint(
+        'CashSense original local financial data recovered '
+        'and verified successfully. '
+        'Persistent recovery file retained until '
+        'recovery is explicitly finalized.',
       );
-    }
-
-    // Reuse the existing local snapshot restoration method.
-    // It restores all six boxes using their original Hive keys
-    // and flushes the recovered records to disk.
-
-    await restoreLocalRestoreSnapshot(prepared);
-
-    // Verify every recovered record against the original
-    // persistent snapshot after all Hive writes are flushed.
-    //
-    // If verification fails, the exception stops recovery.
-    // The persistent recovery file remains available.
-    await verifyRecoveredLocalHiveData();
-
-    foundation.debugPrint(
-      'CashSense original local financial data recovered '
-      'and verified successfully. '
-      'Persistent recovery file retained until '
-      'recovery is explicitly finalized.',
-    );
-      });
+    });
   }
 
   /// Independently verifies recovered Hive data against
@@ -4496,112 +4710,112 @@ class DatabaseService {
   /// Does not modify Hive or delete the recovery file.
   static Future<void> verifyRecoveredLocalHiveData() {
     return AccountOperations.run(() async {
-    // Read the original recovery snapshot from disk.
-    final expected = await readLocalRestoreRecoveryFile();
+      // Read the original recovery snapshot from disk.
+      final expected = await readLocalRestoreRecoveryFile();
 
-    // Re-export the actual data currently stored in Hive.
-    final actual = buildLocalRestoreRecoveryData();
+      // Re-export the actual data currently stored in Hive.
+      final actual = buildLocalRestoreRecoveryData();
 
-    // Validate the reconstructed Hive records.
-    validateLocalRestoreRecoveryModels(actual);
+      // Validate the reconstructed Hive records.
+      validateLocalRestoreRecoveryModels(actual);
 
-    bool sameJson(dynamic left, dynamic right) {
-      if (left is Map && right is Map) {
-        if (left.length != right.length) return false;
+      bool sameJson(dynamic left, dynamic right) {
+        if (left is Map && right is Map) {
+          if (left.length != right.length) return false;
 
-        for (final key in left.keys) {
-          if (!right.containsKey(key) || !sameJson(left[key], right[key])) {
-            return false;
+          for (final key in left.keys) {
+            if (!right.containsKey(key) || !sameJson(left[key], right[key])) {
+              return false;
+            }
           }
+
+          return true;
         }
 
-        return true;
-      }
+        if (left is List && right is List) {
+          if (left.length != right.length) return false;
 
-      if (left is List && right is List) {
-        if (left.length != right.length) return false;
-
-        for (var i = 0; i < left.length; i++) {
-          if (!sameJson(left[i], right[i])) {
-            return false;
+          for (var i = 0; i < left.length; i++) {
+            if (!sameJson(left[i], right[i])) {
+              return false;
+            }
           }
+
+          return true;
         }
 
-        return true;
+        return left == right;
       }
 
-      return left == right;
-    }
+      void verifyRecordSection(String section) {
+        final expectedRecords = expected[section] as List;
+        final actualRecords = actual[section] as List;
 
-    void verifyRecordSection(String section) {
-      final expectedRecords = expected[section] as List;
-      final actualRecords = actual[section] as List;
+        if (expectedRecords.length != actualRecords.length) {
+          throw StateError(
+            'Recovery verification failed: '
+            '$section record count mismatch.',
+          );
+        }
 
-      if (expectedRecords.length != actualRecords.length) {
+        Map<String, dynamic> indexRecords(List records) {
+          final indexed = <String, dynamic>{};
+
+          for (final raw in records) {
+            final record = Map<String, dynamic>.from(raw as Map);
+            final key = record['hiveKey'] as String;
+
+            if (indexed.containsKey(key)) {
+              throw StateError(
+                'Recovery verification failed: '
+                'duplicate $section key "$key".',
+              );
+            }
+
+            indexed[key] = record['data'];
+          }
+
+          return indexed;
+        }
+
+        final expectedByKey = indexRecords(expectedRecords);
+        final actualByKey = indexRecords(actualRecords);
+
+        if (!sameJson(expectedByKey, actualByKey)) {
+          throw StateError(
+            'Recovery verification failed: '
+            '$section contents do not match.',
+          );
+        }
+      }
+
+      // Verify all typed financial records and their original keys.
+      verifyRecordSection('transactions');
+      verifyRecordSection('categories');
+      verifyRecordSection('accounts');
+      verifyRecordSection('bills');
+
+      // Verify the complete original settings and bill statuses.
+      if (!sameJson(expected['settings'], actual['settings'])) {
         throw StateError(
           'Recovery verification failed: '
-          '$section record count mismatch.',
+          'settings do not match the original snapshot.',
         );
       }
 
-      Map<String, dynamic> indexRecords(List records) {
-        final indexed = <String, dynamic>{};
-
-        for (final raw in records) {
-          final record = Map<String, dynamic>.from(raw as Map);
-          final key = record['hiveKey'] as String;
-
-          if (indexed.containsKey(key)) {
-            throw StateError(
-              'Recovery verification failed: '
-              'duplicate $section key "$key".',
-            );
-          }
-
-          indexed[key] = record['data'];
-        }
-
-        return indexed;
-      }
-
-      final expectedByKey = indexRecords(expectedRecords);
-      final actualByKey = indexRecords(actualRecords);
-
-      if (!sameJson(expectedByKey, actualByKey)) {
+      if (!sameJson(expected['billOccurrences'], actual['billOccurrences'])) {
         throw StateError(
           'Recovery verification failed: '
-          '$section contents do not match.',
+          'bill occurrence statuses do not match.',
         );
       }
-    }
 
-    // Verify all typed financial records and their original keys.
-    verifyRecordSection('transactions');
-    verifyRecordSection('categories');
-    verifyRecordSection('accounts');
-    verifyRecordSection('bills');
-
-    // Verify the complete original settings and bill statuses.
-    if (!sameJson(expected['settings'], actual['settings'])) {
-      throw StateError(
-        'Recovery verification failed: '
-        'settings do not match the original snapshot.',
+      foundation.debugPrint(
+        'CashSense recovered Hive data matches the '
+        'persistent recovery snapshot. '
+        'Recovery file remains intact.',
       );
-    }
-
-    if (!sameJson(expected['billOccurrences'], actual['billOccurrences'])) {
-      throw StateError(
-        'Recovery verification failed: '
-        'bill occurrence statuses do not match.',
-      );
-    }
-
-    foundation.debugPrint(
-      'CashSense recovered Hive data matches the '
-      'persistent recovery snapshot. '
-      'Recovery file remains intact.',
-    );
-      });
+    });
   }
 
   /// Checks whether current local financial records are compatible
@@ -4654,55 +4868,55 @@ class DatabaseService {
     Map<String, dynamic> snapshot,
   ) {
     return AccountOperations.run(() async {
-    final transactions = Map<dynamic, Transaction>.from(
-      snapshot['transactions'] as Map,
-    );
-    final categories = Map<dynamic, Category>.from(
-      snapshot['categories'] as Map,
-    );
-    final accounts = Map<dynamic, Account>.from(snapshot['accounts'] as Map);
-    final bills = Map<dynamic, Bill>.from(snapshot['bills'] as Map);
-    final billOccurrences = Map<dynamic, dynamic>.from(
-      snapshot['billOccurrences'] as Map,
-    );
-    final settings = Map<dynamic, dynamic>.from(snapshot['settings'] as Map);
+      final transactions = Map<dynamic, Transaction>.from(
+        snapshot['transactions'] as Map,
+      );
+      final categories = Map<dynamic, Category>.from(
+        snapshot['categories'] as Map,
+      );
+      final accounts = Map<dynamic, Account>.from(snapshot['accounts'] as Map);
+      final bills = Map<dynamic, Bill>.from(snapshot['bills'] as Map);
+      final billOccurrences = Map<dynamic, dynamic>.from(
+        snapshot['billOccurrences'] as Map,
+      );
+      final settings = Map<dynamic, dynamic>.from(snapshot['settings'] as Map);
 
-    await _transactionBox.clear();
-    await _transactionBox.putAll(transactions);
+      await _transactionBox.clear();
+      await _transactionBox.putAll(transactions);
 
-    await _categoryBox.clear();
-    await _categoryBox.putAll(categories);
+      await _categoryBox.clear();
+      await _categoryBox.putAll(categories);
 
-    await _accountBox.clear();
-    await _accountBox.putAll(accounts);
+      await _accountBox.clear();
+      await _accountBox.putAll(accounts);
 
-    await _billsBox.clear();
-    await _billsBox.putAll(bills);
+      await _billsBox.clear();
+      await _billsBox.putAll(bills);
 
-    await _billOccurrenceBox.clear();
-    await _billOccurrenceBox.putAll(billOccurrences);
+      await _billOccurrenceBox.clear();
+      await _billOccurrenceBox.putAll(billOccurrences);
 
-    await _settingsBox.clear();
-    await _settingsBox.putAll(settings);
+      await _settingsBox.clear();
+      await _settingsBox.putAll(settings);
 
-    // Flush the recovered local data to disk.
-    await _transactionBox.flush();
-    await _categoryBox.flush();
-    await _accountBox.flush();
-    await _billsBox.flush();
-    await _billOccurrenceBox.flush();
-    await _settingsBox.flush();
+      // Flush the recovered local data to disk.
+      await _transactionBox.flush();
+      await _categoryBox.flush();
+      await _accountBox.flush();
+      await _billsBox.flush();
+      await _billOccurrenceBox.flush();
+      await _settingsBox.flush();
 
-    // Refresh screens after recovering the original data.
-    accountsVersion.value++;
-    billsVersion.value++;
-    transactionsVersion.value++;
-    categoriesVersion.value++;
+      // Refresh screens after recovering the original data.
+      accountsVersion.value++;
+      billsVersion.value++;
+      transactionsVersion.value++;
+      categoriesVersion.value++;
 
-    foundation.debugPrint(
-      'Original local CashSense data recovered and flushed to disk.',
-    );
-      });
+      foundation.debugPrint(
+        'Original local CashSense data recovered and flushed to disk.',
+      );
+    });
   }
 
   /// Replaces local financial data with a manually selected cloud backup.
@@ -4721,415 +4935,410 @@ class DatabaseService {
     required Map<String, dynamic> settings,
   }) {
     return AccountOperations.run(() async {
-    void validateIds(Iterable<String> ids, String label) {
-      final seen = <String>{};
+      void validateIds(Iterable<String> ids, String label) {
+        final seen = <String>{};
 
-      for (final id in ids) {
-        if (id.trim().isEmpty || !seen.add(id)) {
+        for (final id in ids) {
+          if (id.trim().isEmpty || !seen.add(id)) {
+            throw FormatException(
+              'Cloud backup contains an empty or duplicate $label ID.',
+            );
+          }
+        }
+      }
+
+      validateIds(accounts.map((e) => e.id), 'account');
+      validateIds(bills.map((e) => e.id), 'bill');
+      validateIds(transactions.map((e) => e.id), 'transaction');
+      validateIds(categories.map((e) => e.id), 'category');
+
+      // Validate financial settings before modifying Hive.
+      if (settings.isEmpty) {
+        throw const FormatException(
+          'Cloud backup is missing financial settings. '
+          'Restore cancelled to protect account balances.',
+        );
+      }
+
+      // Validate account opening balances.
+      for (final account in accounts) {
+        final key = 'initialBalance:${account.id}';
+        final value = settings[key];
+
+        if (value is! num || !value.toDouble().isFinite) {
           throw FormatException(
-            'Cloud backup contains an empty or duplicate $label ID.',
+            'Cloud backup is missing a valid initial balance '
+            'for account "${account.name}". Restore cancelled.',
           );
         }
       }
-    }
 
-    validateIds(accounts.map((e) => e.id), 'account');
-    validateIds(bills.map((e) => e.id), 'bill');
-    validateIds(transactions.map((e) => e.id), 'transaction');
-    validateIds(categories.map((e) => e.id), 'category');
+      // Prepare replacement data.
+      final accountData = {for (final item in accounts) item.id: item};
 
-    // Validate financial settings before modifying Hive.
-    if (settings.isEmpty) {
-      throw const FormatException(
-        'Cloud backup is missing financial settings. '
-        'Restore cancelled to protect account balances.',
+      final billData = {for (final item in bills) item.id: item};
+
+      final transactionData = {for (final item in transactions) item.id: item};
+
+      final categoryData = {for (final item in categories) item.id: item};
+
+      final contactData = <Map<String, dynamic>>[...payees, ...payers];
+
+      const financialSettingKeys = <String>{
+        'accountOrder',
+        'customAccountTypes',
+        'hiddenFromCalendarTransactions',
+        'billRecurrenceEndOverrides',
+      };
+
+      // Replace financial records.
+      // Persistent crash recovery must be connected
+      // before this restore is safe to test.
+      await _accountBox.clear();
+      await _accountBox.putAll(accountData);
+
+      await _billsBox.clear();
+      await _billsBox.putAll(billData);
+
+      await _transactionBox.clear();
+      await _transactionBox.putAll(transactionData);
+
+      await _categoryBox.clear();
+      await _categoryBox.putAll(categoryData);
+
+      // Restore payees and payers.
+      await _settingsBox.put('payees', contactData);
+
+      // Remove old financial settings.
+      final keysToRemove = _settingsBox.keys.where((key) {
+        final name = key.toString();
+
+        return name.startsWith('initialBalance:') ||
+            financialSettingKeys.contains(name);
+      }).toList();
+
+      await _settingsBox.deleteAll(keysToRemove);
+
+      // Restore supported financial settings.
+      for (final entry in settings.entries) {
+        if (entry.key.startsWith('initialBalance:') ||
+            financialSettingKeys.contains(entry.key)) {
+          await _settingsBox.put(entry.key, entry.value);
+        }
+      }
+
+      // Opening balances were validated above.
+      // No fallback is needed.
+
+      // Restore bill occurrence statuses.
+      await _billOccurrenceBox.clear();
+      await _billOccurrenceBox.putAll(billOccurrenceStatuses);
+
+      // Flush all financial data to disk.
+      await _accountBox.flush();
+      await _billsBox.flush();
+      await _transactionBox.flush();
+      await _categoryBox.flush();
+      await _settingsBox.flush();
+      await _billOccurrenceBox.flush();
+
+      // Verify the expected Hive record IDs.
+      void verifyRestoredIds<T>(
+        Box<T> box,
+        Map<String, T> expected,
+        String label,
+      ) {
+        final expectedKeys = expected.keys.toSet();
+        final actualKeys = box.keys.map((key) => key.toString()).toSet();
+
+        if (box.length != expected.length ||
+            actualKeys.length != expectedKeys.length ||
+            !actualKeys.containsAll(expectedKeys)) {
+          throw StateError(
+            'Cloud restore verification failed for $label. '
+            'The saved record IDs do not match the backup.',
+          );
+        }
+      }
+
+      // Compare structured JSON values.
+      bool sameJson(dynamic left, dynamic right) {
+        if (left is Map && right is Map) {
+          if (left.length != right.length) return false;
+
+          for (final key in left.keys) {
+            if (!right.containsKey(key) || !sameJson(left[key], right[key])) {
+              return false;
+            }
+          }
+
+          return true;
+        }
+
+        if (left is List && right is List) {
+          if (left.length != right.length) return false;
+
+          for (var i = 0; i < left.length; i++) {
+            if (!sameJson(left[i], right[i])) {
+              return false;
+            }
+          }
+
+          return true;
+        }
+
+        return left == right;
+      }
+
+      // Verify complete serialized record contents.
+      void verifyRestoredContents<T>(
+        Box<T> box,
+        Map<String, T> expected,
+        Map<String, dynamic> Function(T) toJson,
+        String label,
+      ) {
+        for (final entry in expected.entries) {
+          final saved = box.get(entry.key);
+
+          if (saved == null || !sameJson(toJson(entry.value), toJson(saved))) {
+            throw StateError(
+              'Cloud restore verification failed for '
+              '$label record "${entry.key}". '
+              'The saved data does not match the backup.',
+            );
+          }
+        }
+      }
+
+      // Verify account IDs and contents.
+      verifyRestoredIds<Account>(_accountBox, accountData, 'accounts');
+
+      verifyRestoredContents<Account>(
+        _accountBox,
+        accountData,
+        (account) => account.toJson(),
+        'accounts',
       );
-    }
 
-    // Validate account opening balances.
-    for (final account in accounts) {
-      final key = 'initialBalance:${account.id}';
-      final value = settings[key];
+      // Verify bill IDs and contents.
+      verifyRestoredIds<Bill>(_billsBox, billData, 'bills');
 
-      if (value is! num || !value.toDouble().isFinite) {
-        throw FormatException(
-          'Cloud backup is missing a valid initial balance '
-          'for account "${account.name}". Restore cancelled.',
-        );
-      }
-    }
+      verifyRestoredContents<Bill>(
+        _billsBox,
+        billData,
+        (bill) => bill.toJson(),
+        'bills',
+      );
 
-    // Prepare replacement data.
-    final accountData = {for (final item in accounts) item.id: item};
+      // Verify transaction IDs and contents.
+      verifyRestoredIds<Transaction>(
+        _transactionBox,
+        transactionData,
+        'transactions',
+      );
 
-    final billData = {for (final item in bills) item.id: item};
+      verifyRestoredContents<Transaction>(
+        _transactionBox,
+        transactionData,
+        (transaction) => transaction.toJson(),
+        'transactions',
+      );
 
-    final transactionData = {for (final item in transactions) item.id: item};
+      // Verify category IDs and contents.
+      verifyRestoredIds<Category>(_categoryBox, categoryData, 'categories');
 
-    final categoryData = {for (final item in categories) item.id: item};
+      verifyRestoredContents<Category>(
+        _categoryBox,
+        categoryData,
+        (category) => category.toJson(),
+        'categories',
+      );
 
-    final contactData = <Map<String, dynamic>>[...payees, ...payers];
+      foundation.debugPrint(
+        'CashSense cloud restore financial record ID '
+        'and content verification passed.',
+      );
 
-    const financialSettingKeys = <String>{
-      'accountOrder',
-      'customAccountTypes',
-      'hiddenFromCalendarTransactions',
-      'billRecurrenceEndOverrides',
-    };
+      // Verify restored payees and payers.
+      final savedContacts = _settingsBox.get('payees');
 
-    // Replace financial records.
-    // Persistent crash recovery must be connected
-    // before this restore is safe to test.
-    await _accountBox.clear();
-    await _accountBox.putAll(accountData);
-
-    await _billsBox.clear();
-    await _billsBox.putAll(billData);
-
-    await _transactionBox.clear();
-    await _transactionBox.putAll(transactionData);
-
-    await _categoryBox.clear();
-    await _categoryBox.putAll(categoryData);
-
-    // Restore payees and payers.
-    await _settingsBox.put('payees', contactData);
-
-    // Remove old financial settings.
-    final keysToRemove = _settingsBox.keys.where((key) {
-      final name = key.toString();
-
-      return name.startsWith('initialBalance:') ||
-          financialSettingKeys.contains(name);
-    }).toList();
-
-    await _settingsBox.deleteAll(keysToRemove);
-
-    // Restore supported financial settings.
-    for (final entry in settings.entries) {
-      if (entry.key.startsWith('initialBalance:') ||
-          financialSettingKeys.contains(entry.key)) {
-        await _settingsBox.put(entry.key, entry.value);
-      }
-    }
-
-    // Opening balances were validated above.
-    // No fallback is needed.
-
-    // Restore bill occurrence statuses.
-    await _billOccurrenceBox.clear();
-    await _billOccurrenceBox.putAll(billOccurrenceStatuses);
-
-    // Flush all financial data to disk.
-    await _accountBox.flush();
-    await _billsBox.flush();
-    await _transactionBox.flush();
-    await _categoryBox.flush();
-    await _settingsBox.flush();
-    await _billOccurrenceBox.flush();
-
-    // Verify the expected Hive record IDs.
-    void verifyRestoredIds<T>(
-      Box<T> box,
-      Map<String, T> expected,
-      String label,
-    ) {
-      final expectedKeys = expected.keys.toSet();
-      final actualKeys = box.keys.map((key) => key.toString()).toSet();
-
-      if (box.length != expected.length ||
-          actualKeys.length != expectedKeys.length ||
-          !actualKeys.containsAll(expectedKeys)) {
+      if (!sameJson(
+        _sanitizeForJson(contactData),
+        _sanitizeForJson(savedContacts),
+      )) {
         throw StateError(
-          'Cloud restore verification failed for $label. '
-          'The saved record IDs do not match the backup.',
+          'Cloud restore verification failed: '
+          'payees and payers do not match the backup.',
         );
       }
-    }
 
-    // Compare structured JSON values.
-    bool sameJson(dynamic left, dynamic right) {
-      if (left is Map && right is Map) {
-        if (left.length != right.length) return false;
+      // Verify supported financial settings and opening balances.
+      for (final entry in settings.entries) {
+        final key = entry.key;
 
-        for (final key in left.keys) {
-          if (!right.containsKey(key) || !sameJson(left[key], right[key])) {
-            return false;
-          }
+        if (!key.startsWith('initialBalance:') &&
+            !financialSettingKeys.contains(key)) {
+          continue;
         }
 
-        return true;
-      }
-
-      if (left is List && right is List) {
-        if (left.length != right.length) return false;
-
-        for (var i = 0; i < left.length; i++) {
-          if (!sameJson(left[i], right[i])) {
-            return false;
-          }
-        }
-
-        return true;
-      }
-
-      return left == right;
-    }
-
-    // Verify complete serialized record contents.
-    void verifyRestoredContents<T>(
-      Box<T> box,
-      Map<String, T> expected,
-      Map<String, dynamic> Function(T) toJson,
-      String label,
-    ) {
-      for (final entry in expected.entries) {
-        final saved = box.get(entry.key);
-
-        if (saved == null || !sameJson(toJson(entry.value), toJson(saved))) {
+        if (!_settingsBox.containsKey(key) ||
+            !sameJson(
+              _sanitizeForJson(entry.value),
+              _sanitizeForJson(_settingsBox.get(key)),
+            )) {
           throw StateError(
             'Cloud restore verification failed for '
-            '$label record "${entry.key}". '
-            'The saved data does not match the backup.',
+            'financial setting "$key".',
           );
         }
       }
-    }
 
-    // Verify account IDs and contents.
-    verifyRestoredIds<Account>(_accountBox, accountData, 'accounts');
+      // Ensure no obsolete opening balances remain.
+      final expectedBalanceKeys = accounts
+          .map((account) => 'initialBalance:${account.id}')
+          .toSet();
 
-    verifyRestoredContents<Account>(
-      _accountBox,
-      accountData,
-      (account) => account.toJson(),
-      'accounts',
-    );
+      final savedBalanceKeys = _settingsBox.keys
+          .map((key) => key.toString())
+          .where((key) => key.startsWith('initialBalance:'))
+          .toSet();
 
-    // Verify bill IDs and contents.
-    verifyRestoredIds<Bill>(_billsBox, billData, 'bills');
-
-    verifyRestoredContents<Bill>(
-      _billsBox,
-      billData,
-      (bill) => bill.toJson(),
-      'bills',
-    );
-
-    // Verify transaction IDs and contents.
-    verifyRestoredIds<Transaction>(
-      _transactionBox,
-      transactionData,
-      'transactions',
-    );
-
-    verifyRestoredContents<Transaction>(
-      _transactionBox,
-      transactionData,
-      (transaction) => transaction.toJson(),
-      'transactions',
-    );
-
-    // Verify category IDs and contents.
-    verifyRestoredIds<Category>(_categoryBox, categoryData, 'categories');
-
-    verifyRestoredContents<Category>(
-      _categoryBox,
-      categoryData,
-      (category) => category.toJson(),
-      'categories',
-    );
-
-    foundation.debugPrint(
-      'CashSense cloud restore financial record ID '
-      'and content verification passed.',
-    );
-
-    // Verify restored payees and payers.
-    final savedContacts = _settingsBox.get('payees');
-
-    if (!sameJson(
-      _sanitizeForJson(contactData),
-      _sanitizeForJson(savedContacts),
-    )) {
-      throw StateError(
-        'Cloud restore verification failed: '
-        'payees and payers do not match the backup.',
-      );
-    }
-
-    // Verify supported financial settings and opening balances.
-    for (final entry in settings.entries) {
-      final key = entry.key;
-
-      if (!key.startsWith('initialBalance:') &&
-          !financialSettingKeys.contains(key)) {
-        continue;
-      }
-
-      if (!_settingsBox.containsKey(key) ||
-          !sameJson(
-            _sanitizeForJson(entry.value),
-            _sanitizeForJson(_settingsBox.get(key)),
-          )) {
+      if (savedBalanceKeys.length != expectedBalanceKeys.length ||
+          !savedBalanceKeys.containsAll(expectedBalanceKeys)) {
         throw StateError(
-          'Cloud restore verification failed for '
-          'financial setting "$key".',
+          'Cloud restore verification failed: '
+          'account opening balance keys do not match.',
         );
       }
-    }
 
-    // Ensure no obsolete opening balances remain.
-    final expectedBalanceKeys = accounts
-        .map((account) => 'initialBalance:${account.id}')
-        .toSet();
+      // Verify bill occurrence payment statuses.
+      final expectedOccurrenceKeys = billOccurrenceStatuses.keys.toSet();
 
-    final savedBalanceKeys = _settingsBox.keys
-        .map((key) => key.toString())
-        .where((key) => key.startsWith('initialBalance:'))
-        .toSet();
+      final savedOccurrenceKeys = _billOccurrenceBox.keys
+          .map((key) => key.toString())
+          .toSet();
 
-    if (savedBalanceKeys.length != expectedBalanceKeys.length ||
-        !savedBalanceKeys.containsAll(expectedBalanceKeys)) {
-      throw StateError(
-        'Cloud restore verification failed: '
-        'account opening balance keys do not match.',
-      );
-    }
-
-    // Verify bill occurrence payment statuses.
-    final expectedOccurrenceKeys = billOccurrenceStatuses.keys.toSet();
-
-    final savedOccurrenceKeys = _billOccurrenceBox.keys
-        .map((key) => key.toString())
-        .toSet();
-
-    if (savedOccurrenceKeys.length != expectedOccurrenceKeys.length ||
-        !savedOccurrenceKeys.containsAll(expectedOccurrenceKeys)) {
-      throw StateError(
-        'Cloud restore verification failed: '
-        'bill occurrence keys do not match.',
-      );
-    }
-
-    for (final entry in billOccurrenceStatuses.entries) {
-      if (!_billOccurrenceBox.containsKey(entry.key) ||
-          !sameJson(
-            _sanitizeForJson(entry.value),
-            _sanitizeForJson(_billOccurrenceBox.get(entry.key)),
-          )) {
+      if (savedOccurrenceKeys.length != expectedOccurrenceKeys.length ||
+          !savedOccurrenceKeys.containsAll(expectedOccurrenceKeys)) {
         throw StateError(
-          'Cloud restore verification failed for '
-          'bill occurrence "${entry.key}".',
+          'Cloud restore verification failed: '
+          'bill occurrence keys do not match.',
         );
       }
-    }
 
-    foundation.debugPrint(
-      'CashSense cloud restore financial settings, '
-      'contacts, and bill occurrence verification passed.',
-    );
+      for (final entry in billOccurrenceStatuses.entries) {
+        if (!_billOccurrenceBox.containsKey(entry.key) ||
+            !sameJson(
+              _sanitizeForJson(entry.value),
+              _sanitizeForJson(_billOccurrenceBox.get(entry.key)),
+            )) {
+          throw StateError(
+            'Cloud restore verification failed for '
+            'bill occurrence "${entry.key}".',
+          );
+        }
+      }
 
-    // Notify screens after verification succeeds.
-    accountsVersion.value++;
-    billsVersion.value++;
-    transactionsVersion.value++;
-    categoriesVersion.value++;
-    payeesVersion.value++;
+      foundation.debugPrint(
+        'CashSense cloud restore financial settings, '
+        'contacts, and bill occurrence verification passed.',
+      );
 
-    foundation.debugPrint(
-      'Manual cloud backup data saved to local Hive database.',
-    );
-      });
+      // Notify screens after verification succeeds.
+      accountsVersion.value++;
+      billsVersion.value++;
+      transactionsVersion.value++;
+      categoriesVersion.value++;
+      payeesVersion.value++;
+
+      foundation.debugPrint(
+        'Manual cloud backup data saved to local Hive database.',
+      );
+    });
   }
 
   // Clear all data (useful for testing or reset)
   static Future<void> clearAllData() {
     return AccountOperations.run(() async {
-    // Clear all data boxes
-    await _transactionBox.clear();
-    await _categoryBox.clear();
-    await _accountBox.clear();
-    await _billsBox.clear();
-    await _billOccurrenceBox.clear();
+      // Clear all data boxes
+      await _transactionBox.clear();
+      await _categoryBox.clear();
+      await _accountBox.clear();
+      await _billsBox.clear();
+      await _billOccurrenceBox.clear();
 
-    // Clear all settings
-    await _settingsBox.clear();
+      // Clear all settings
+      await _settingsBox.clear();
 
-    // Reset specific settings to defaults
-    await _settingsBox.put('payees', <dynamic>[]);
-    await _settingsBox.put('customAccountTypes', <dynamic>[]);
-    await _settingsBox.put('subscriptionPlan', 'Free');
-    subscriptionVersion.value = 'Free';
-    await _settingsBox.put('appliedPromoCode', null);
-    await _settingsBox.put('activeTrialExpiresAt', null);
-    await _settingsBox.put('lastPurchase', null);
+      // Reset specific settings to defaults
+      await _settingsBox.put('payees', <dynamic>[]);
+      await _settingsBox.put('customAccountTypes', <dynamic>[]);
+      await _settingsBox.put('subscriptionPlan', 'Free');
+      _paidRequest++;
+      _paidRefreshing = false;
+      _verifiedPaid = null;
+      _paidLeaseLimit = Duration.zero;
+      _profileLeaseLimit = Duration.zero;
+      _profileWallDeadline = null;
+      _refreshEffectiveSubscription();
+      await _settingsBox.put('appliedPromoCode', null);
+      await _settingsBox.put('activeTrialExpiresAt', null);
+      await _settingsBox.put('lastPurchase', null);
 
-    // Clear auto-backup settings
-    await _settingsBox.put('autoBackupEnabled', false);
-    await _settingsBox.put('autoBackupFrequency', 'Weekly');
-    await _settingsBox.put('lastAutoBackupAt', null);
+      // Clear auto-backup settings
+      await _settingsBox.put('autoBackupEnabled', false);
+      await _settingsBox.put('autoBackupFrequency', 'Weekly');
+      await _settingsBox.put('lastAutoBackupAt', null);
 
-    // Clear other app settings
-    await _settingsBox.put('accountOrder', <dynamic>[]);
-    await _settingsBox.put(_hiddenTransactionsKey, <dynamic>[]);
+      // Clear other app settings
+      await _settingsBox.put('accountOrder', <dynamic>[]);
+      await _settingsBox.put(_hiddenTransactionsKey, <dynamic>[]);
 
-    // Flush all boxes to ensure data is persisted
-    await _transactionBox.flush();
-    await _categoryBox.flush();
-    await _accountBox.flush();
-    await _billsBox.flush();
-    await _billOccurrenceBox.flush();
-    await _settingsBox.flush();
+      // Flush all boxes to ensure data is persisted
+      await _transactionBox.flush();
+      await _categoryBox.flush();
+      await _accountBox.flush();
+      await _billsBox.flush();
+      await _billOccurrenceBox.flush();
+      await _settingsBox.flush();
 
-    // Notify all listeners
-    transactionsVersion.value++;
-    categoriesVersion.value++;
-    accountsVersion.value++;
-    billsVersion.value++;
-    payeesVersion.value++;
+      // Notify all listeners
+      transactionsVersion.value++;
+      categoriesVersion.value++;
+      accountsVersion.value++;
+      billsVersion.value++;
+      payeesVersion.value++;
 
-    // Reinitialize default data
-    await _initializeDefaultData();
-      });
+      // Reinitialize default data
+      await _initializeDefaultData();
+    });
   }
 
-  // Set subscription plan and notify listeners
-  static Future<void> setSubscriptionPlan(String plan) {
-    return AccountOperations.run(() async {
-    await _settingsBox.put('subscriptionPlan', plan);
-    await _settingsBox.flush();
-    subscriptionVersion.value = plan;
-      });
-  }
-
-  /// Persist a locally selected subscription-testing mode. This remains
-  /// authoritative over backend entitlement refreshes until explicitly
-  /// cleared (for example, by completing a real purchase).
-  static Future<void> setSubscriptionModeOverride(String mode) {
-    return AccountOperations.run(() async {
-    if (mode != 'Free' && mode != 'Developer' && mode != 'Tester') {
-      throw ArgumentError.value(mode, 'mode', 'Unsupported subscription mode');
+  // Kept for compatibility; only a fresh authenticated profile grants paid access.
+  static Future<void> setSubscriptionPlan(String plan) async {
+    if (plan != 'Free') {
+      throw UnsupportedError('Paid access requires server verification.');
     }
-    await _settingsBox.put(_subscriptionModeOverrideKey, mode);
-    await _settingsBox.put('subscriptionPlan', mode);
-    await _settingsBox.flush();
-    subscriptionVersion.value = mode;
-      });
+    _paidRequest++;
+    _paidRefreshing = false;
+    _verifiedPaid = null;
+    _paidLeaseLimit = Duration.zero;
+    _profileLeaseLimit = Duration.zero;
+    _profileWallDeadline = null;
+    _refreshEffectiveSubscription();
   }
 
-  static String? getSubscriptionModeOverride() {
-    final mode = getSetting<String>(_subscriptionModeOverrideKey);
-    return mode == 'Free' || mode == 'Developer' || mode == 'Tester'
-        ? mode
-        : null;
+  static Future<void> setSubscriptionModeOverride(String mode) async {
+    throw UnsupportedError('Local subscription overrides are disabled.');
   }
+
+  static String? getSubscriptionModeOverride() => null;
 
   static Future<void> clearSubscriptionModeOverride() {
     return AccountOperations.run(() async {
-    await _settingsBox.delete(_subscriptionModeOverrideKey);
-    await _settingsBox.flush();
-      });
+      await _settingsBox.delete(_subscriptionModeOverrideKey);
+      await _settingsBox.flush();
+    });
   }
 
   /// Export all settings (key -> value) as a JSON-encodable map.
@@ -5164,19 +5373,17 @@ class DatabaseService {
   }
 
   /// Import bill occurrence statuses from a map into the internal box.
-  static Future<void> importBillOccurrenceStatuses(
-    Map<String, dynamic> data,
-  ) {
+  static Future<void> importBillOccurrenceStatuses(Map<String, dynamic> data) {
     return AccountOperations.run(() async {
-    if (data.isEmpty) return;
-    try {
-      for (final entry in data.entries) {
-        try {
-          await _billOccurrenceBox.put(entry.key, entry.value);
-        } catch (_) {}
-      }
-      await _billOccurrenceBox.flush();
-    } catch (_) {}
-      });
+      if (data.isEmpty) return;
+      try {
+        for (final entry in data.entries) {
+          try {
+            await _billOccurrenceBox.put(entry.key, entry.value);
+          } catch (_) {}
+        }
+        await _billOccurrenceBox.flush();
+      } catch (_) {}
+    });
   }
 }

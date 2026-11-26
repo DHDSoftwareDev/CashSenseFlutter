@@ -50,21 +50,34 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   void initState() {
     super.initState();
     _currentPlan = DatabaseService.subscriptionVersion.value;
+    DatabaseService.subscriptionVersion.addListener(_membershipChanged);
     _appliedPromo = DatabaseService.getSetting<String>('appliedPromoCode');
     // promo/trial info will be read on demand from DatabaseService/BillingService
     _loadPrices();
   }
 
+  void _membershipChanged() {
+    if (!mounted) return;
+    setState(() => _currentPlan = DatabaseService.subscriptionVersion.value);
+  }
+
+  @override
+  void dispose() {
+    DatabaseService.subscriptionVersion.removeListener(_membershipChanged);
+    _promoController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadPrices() {
     return AccountOperations.bind(_accountGeneration, () async {
-    for (final p in _plans) {
-      final id = p['id']!;
-      final price = await BillingService.getPrice(id);
-      setState(() {
-        _prices[id] = price ?? '';
-      });
-    }
-      });
+      for (final p in _plans) {
+        final id = p['id']!;
+        final price = await BillingService.getPrice(id);
+        setState(() {
+          _prices[id] = price ?? '';
+        });
+      }
+    });
   }
 
   BoxDecoration _cardDecoration(BuildContext context) {
@@ -81,20 +94,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final headerColor =
-        Theme.of(context).brightness == Brightness.light
-            ? Colors.black87
-            : Colors.white;
+    final headerColor = Theme.of(context).brightness == Brightness.light
+        ? Colors.black87
+        : Colors.white;
 
     return Scaffold(
       backgroundColor: colorScheme.surfaceContainerLowest,
       appBar: AppBar(
         title: const Text(
           'Subscriptions',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
         backgroundColor: colorScheme.primary,
@@ -110,9 +119,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               decoration: BoxDecoration(
                 color: Colors.green.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: Colors.green.withValues(alpha: 0.25),
-                ),
+                border: Border.all(color: Colors.green.withValues(alpha: 0.25)),
               ),
               child: Row(
                 children: [
@@ -129,9 +136,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                         const SizedBox(height: 2),
                         Text(
                           'Expires ${BillingService.trialExpiry()?.toLocal().toString().split(" ").first ?? ''}',
-                          style: TextStyle(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                          style: TextStyle(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -156,8 +161,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                       labelText: 'Promo Code',
                       hintText: _appliedPromo ?? 'Enter Code',
                       filled: true,
-                      fillColor: colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.45),
+                      fillColor: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.45,
+                      ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 17,
@@ -234,20 +240,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                         children: [
                           Text(
                             'Current Plan',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
+                            style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _currentPlan,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyLarge
-                                ?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
+                            _currentPlan == 'Developer'
+                                ? 'Developer Premium'
+                                : _currentPlan,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(color: colorScheme.onSurfaceVariant),
                           ),
                         ],
                       ),
@@ -341,22 +343,21 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
           Text(
             'Available Plans',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 12),
 
           ..._plans.map((p) {
             final id = p['id']!;
-            final isCurrent = id == _currentPlan;
+            final isCurrent = id == DatabaseService.paidSubscriptionPlan;
             final price = _prices[id] ?? '';
 
             String? trialText;
             if (id == 'Monthly') {
               if (BillingService.isTrialActive() &&
-                  DatabaseService.getSetting<String>('subscriptionPlan') ==
-                      'Monthly') {
+                  DatabaseService.paidSubscriptionPlan == 'Monthly') {
                 final exp = BillingService.trialExpiry();
                 trialText = exp != null
                     ? 'Trial active until ${exp.toLocal().toString().split(' ').first}'
@@ -366,8 +367,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               }
             } else if (id == 'Annual') {
               if (BillingService.isTrialActive() &&
-                  DatabaseService.getSetting<String>('subscriptionPlan') ==
-                      'Annual') {
+                  DatabaseService.paidSubscriptionPlan == 'Annual') {
                 final exp = BillingService.trialExpiry();
                 trialText = exp != null
                     ? 'Trial active until ${exp.toLocal().toString().split(' ').first}'
@@ -454,9 +454,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                           const SizedBox(width: 12),
                           Text(
                             price,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
+                            style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(
                                   color: colorScheme.primary,
                                   fontWeight: FontWeight.w700,
@@ -473,8 +471,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: colorScheme.surfaceContainerHighest
-                              .withValues(alpha: 0.55),
+                          color: colorScheme.surfaceContainerHighest.withValues(
+                            alpha: 0.55,
+                          ),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
@@ -557,9 +556,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                         children: [
                           Text(
                             'Restore Purchases',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
+                            style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 3),
@@ -656,9 +653,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                 Text(
                   description,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        height: 1.35,
-                      ),
+                    color: colorScheme.onSurfaceVariant,
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),
@@ -697,26 +694,26 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   // Add this method to open the device's subscription management page
   Future<void> _openDeviceSubscriptionPage() {
     return AccountOperations.bind(_accountGeneration, () async {
-    String url;
-    if (Platform.isIOS) {
-      url = 'https://apps.apple.com/account/subscriptions';
-    } else if (Platform.isAndroid) {
-      url = 'https://play.google.com/store/account/subscriptions';
-    } else {
-      url = 'https://dhdsoftware.com/CashSense';
-    }
-    final Uri uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not open subscription management'),
-          ),
-        );
+      String url;
+      if (Platform.isIOS) {
+        url = 'https://apps.apple.com/account/subscriptions';
+      } else if (Platform.isAndroid) {
+        url = 'https://play.google.com/store/account/subscriptions';
+      } else {
+        url = 'https://dhdsoftware.com/CashSense';
       }
-    }
-      });
+      final Uri uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not open subscription management'),
+            ),
+          );
+        }
+      }
+    });
   }
 }

@@ -7,6 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../services/database_service.dart';
+import '../services/aws_api_service.dart';
+import '../services/secure_authorization_service.dart';
+import '../services/report_ads.dart';
+
 import '../models/transaction.dart';
 import '../models/category.dart' as models;
 import '../models/account.dart';
@@ -55,8 +59,6 @@ enum _ClearDataOption {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final int _accountGeneration = AccountOperations.generation;
-  static const String _developerUnlockPassword = 'dev2026';
-  static const String _testerUnlockPassword = 'tester30days';
 
   String _userEmail = '';
   bool _isLoggedIn = false;
@@ -122,234 +124,239 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _setBillRemindersEnabled(bool value) {
     return AccountOperations.bind(_accountGeneration, () async {
-    await DatabaseService.setSetting('notif_billReminders', value);
-    if (!mounted) return;
-    setState(() {
-      _billRemindersEnabled = value;
-    });
-
-    try {
-      if (value) {
-        await BillReminderService().scheduleAllReminders();
-      } else {
-        await BillReminderService().cancelAllReminders();
-      }
-    } catch (e) {
+      await DatabaseService.setSetting('notif_billReminders', value);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to update bill reminders: $e')),
-      );
-    }
+      setState(() {
+        _billRemindersEnabled = value;
       });
+
+      try {
+        if (value) {
+          await BillReminderService().scheduleAllReminders();
+        } else {
+          await BillReminderService().cancelAllReminders();
+        }
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update bill reminders: $e')),
+        );
+      }
+    });
   }
 
   Future<void> _setBillReminderOffsets(List<ReminderOffset> offsets) {
     return AccountOperations.bind(_accountGeneration, () async {
-    final encoded = jsonEncode(offsets.map((r) => r.toJson()).toList());
-    await DatabaseService.setSetting('notif_billReminderOffsets', encoded);
-    if (offsets.isNotEmpty) {
-      final leadDays = offsets
-          .map((r) => r.daysBefore)
-          .reduce((a, b) => a < b ? a : b);
-      await DatabaseService.setSetting(
-        'notif_billReminders_leadDays',
-        leadDays,
-      );
-    }
-    if (!mounted) return;
-    setState(() {
-      _billReminderOffsets = offsets;
-    });
-
-    try {
-      if (_billRemindersEnabled) {
-        await BillReminderService().refreshAllReminders();
+      final encoded = jsonEncode(offsets.map((r) => r.toJson()).toList());
+      await DatabaseService.setSetting('notif_billReminderOffsets', encoded);
+      if (offsets.isNotEmpty) {
+        final leadDays = offsets
+            .map((r) => r.daysBefore)
+            .reduce((a, b) => a < b ? a : b);
+        await DatabaseService.setSetting(
+          'notif_billReminders_leadDays',
+          leadDays,
+        );
       }
-    } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to refresh bill reminders: $e')),
-      );
-    }
+      setState(() {
+        _billReminderOffsets = offsets;
       });
+
+      try {
+        if (_billRemindersEnabled) {
+          await BillReminderService().refreshAllReminders();
+        }
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to refresh bill reminders: $e')),
+        );
+      }
+    });
   }
 
   Future<void> _syncPushNotifications() {
     return AccountOperations.bind(_accountGeneration, () async {
-    if (_syncingNotificationToken) return;
-    setState(() => _syncingNotificationToken = true);
-    try {
-      final signedIn = await CognitoService.isSignedIn();
-      if (!signedIn) {
+      if (_syncingNotificationToken) return;
+      setState(() => _syncingNotificationToken = true);
+      try {
+        final signedIn = await CognitoService.isSignedIn();
+        if (!signedIn) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Sign in to sync push notifications.'),
+            ),
+          );
+          return;
+        }
+
+        if (!_billRemindersEnabled) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Enable bill due reminders first.')),
+          );
+          return;
+        }
+
+        await PushTokenService.forceRegisterNow();
+        PushTokenService.initTokenRefreshListener();
+
+        final info = await PackageInfo.fromPlatform();
+        final currentBuild = int.tryParse(info.buildNumber) ?? 0;
+        await DatabaseService.setSetting(
+          'lastDeviceRegisterBuild',
+          currentBuild,
+        );
+
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sign in to sync push notifications.')),
+          const SnackBar(content: Text('Notification device token synced.')),
         );
-        return;
-      }
-
-      if (!_billRemindersEnabled) {
+      } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enable bill due reminders first.')),
+          SnackBar(content: Text('Failed to sync push notifications: $e')),
         );
-        return;
+      } finally {
+        if (mounted) setState(() => _syncingNotificationToken = false);
       }
-
-      await PushTokenService.forceRegisterNow();
-      PushTokenService.initTokenRefreshListener();
-
-      final info = await PackageInfo.fromPlatform();
-      final currentBuild = int.tryParse(info.buildNumber) ?? 0;
-      await DatabaseService.setSetting('lastDeviceRegisterBuild', currentBuild);
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Notification device token synced.')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to sync push notifications: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _syncingNotificationToken = false);
-    }
-      });
+    });
   }
 
   Future<void> _rescheduleBillRemindersNow() {
     return AccountOperations.bind(_accountGeneration, () async {
-    if (_reschedulingBillReminders) return;
-    setState(() => _reschedulingBillReminders = true);
-    try {
-      if (!_billRemindersEnabled) {
+      if (_reschedulingBillReminders) return;
+      setState(() => _reschedulingBillReminders = true);
+      try {
+        if (!_billRemindersEnabled) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Enable bill due reminders first.')),
+          );
+          return;
+        }
+
+        final signedIn = await CognitoService.isSignedIn();
+        if (!signedIn) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Sign in to reschedule reminders.')),
+          );
+          return;
+        }
+
+        await BillReminderService().refreshAllReminders();
+
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enable bill due reminders first.')),
+          const SnackBar(content: Text('Bill reminders rescheduled.')),
         );
-        return;
-      }
-
-      final signedIn = await CognitoService.isSignedIn();
-      if (!signedIn) {
+      } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sign in to reschedule reminders.')),
+          SnackBar(content: Text('Failed to reschedule bill reminders: $e')),
         );
-        return;
+      } finally {
+        if (mounted) setState(() => _reschedulingBillReminders = false);
       }
-
-      await BillReminderService().refreshAllReminders();
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bill reminders rescheduled.')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to reschedule bill reminders: $e')),
-      );
-    } finally {
-      if (mounted) setState(() => _reschedulingBillReminders = false);
-    }
-      });
+    });
   }
 
   Future<void> _loadBiometricSettings() {
     return AccountOperations.bind(_accountGeneration, () async {
-    final enabled = await BiometricAuthService.isBiometricEnabled();
-    final available = await BiometricAuthService.canUseBiometrics();
-    final label = await BiometricAuthService.getBiometricLabel();
-    if (!mounted) return;
-    setState(() {
-      _biometricEnabled = enabled;
-      _biometricAvailable = available;
-      _biometricLabel = label;
-    });
+      final enabled = await BiometricAuthService.isBiometricEnabled();
+      final available = await BiometricAuthService.canUseBiometrics();
+      final label = await BiometricAuthService.getBiometricLabel();
+      if (!mounted) return;
+      setState(() {
+        _biometricEnabled = enabled;
+        _biometricAvailable = available;
+        _biometricLabel = label;
       });
+    });
   }
 
   Future<void> _setBiometricEnabled(bool value) {
     return AccountOperations.bind(_accountGeneration, () async {
-    if (value) {
-      final available = await BiometricAuthService.canUseBiometrics();
-      if (!available) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Biometric authentication is not available on this device.',
+      if (value) {
+        final available = await BiometricAuthService.canUseBiometrics();
+        if (!available) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Biometric authentication is not available on this device.',
+              ),
             ),
-          ),
+          );
+          setState(() {
+            _biometricAvailable = false;
+            _biometricEnabled = false;
+          });
+          await BiometricAuthService.setBiometricEnabled(false);
+          return;
+        }
+
+        final authenticated = await BiometricAuthService.authenticate(
+          reason: 'Authenticate to enable biometric unlock',
         );
-        setState(() {
-          _biometricAvailable = false;
-          _biometricEnabled = false;
-        });
-        await BiometricAuthService.setBiometricEnabled(false);
-        return;
+        if (!authenticated) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Biometric unlock was not enabled.')),
+          );
+          return;
+        }
       }
 
-      final authenticated = await BiometricAuthService.authenticate(
-        reason: 'Authenticate to enable biometric unlock',
-      );
-      if (!authenticated) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Biometric unlock was not enabled.')),
-        );
-        return;
-      }
-    }
-
-    await BiometricAuthService.setBiometricEnabled(value);
-    if (!mounted) return;
-    setState(() {
-      _biometricEnabled = value;
-    });
+      await BiometricAuthService.setBiometricEnabled(value);
+      if (!mounted) return;
+      setState(() {
+        _biometricEnabled = value;
       });
+    });
   }
 
   Future<void> _loadVersion() {
     return AccountOperations.bind(_accountGeneration, () async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      if (!mounted) return;
-      setState(() {
-        _versionLabel = '${info.version} (${info.buildNumber})';
-      });
-    } catch (e) {
-      debugPrint('Failed to load package info: $e');
-    }
-      });
+      try {
+        final info = await PackageInfo.fromPlatform();
+        if (!mounted) return;
+        setState(() {
+          _versionLabel = '${info.version} (${info.buildNumber})';
+        });
+      } catch (e) {
+        debugPrint('Failed to load package info: $e');
+      }
+    });
   }
 
   Future<void> _loadUserInfo() {
     return AccountOperations.bind(_accountGeneration, () async {
-    // Check Cognito auth status first
-    final isLoggedIn = await CognitoService.isSignedIn();
-    String email = '';
-    // Load whether auth UI should be shown
-    final enabled =
-        DatabaseService.getSetting<bool>('enableAuthUI', true) ?? true;
-    _authUIEnabled = enabled;
+      // Check Cognito auth status first
+      final isLoggedIn = await CognitoService.isSignedIn();
+      String email = '';
+      // Load whether auth UI should be shown
+      final enabled =
+          DatabaseService.getSetting<bool>('enableAuthUI', true) ?? true;
+      _authUIEnabled = enabled;
 
-    if (isLoggedIn) {
-      try {
-        final attributes = await CognitoService.getCurrentUserAttributes();
-        email = attributes['email'] ?? '';
-      } catch (e) {
-        debugPrint('Error loading user attributes: $e');
+      if (isLoggedIn) {
+        try {
+          final attributes = await CognitoService.getCurrentUserAttributes();
+          email = attributes['email'] ?? '';
+        } catch (e) {
+          debugPrint('Error loading user attributes: $e');
+        }
       }
-    }
 
-    setState(() {
-      _isLoggedIn = isLoggedIn;
-      _userEmail = email;
-    });
+      setState(() {
+        _isLoggedIn = isLoggedIn;
+        _userEmail = email;
       });
+    });
   }
 
   void _shareFCMToken() {
@@ -396,167 +403,143 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showSubscriptionModeDialog() {
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) {
-        String currentMode = DatabaseService.subscriptionVersion.value;
-        return AlertDialog(
-          title: const Text('Change Subscription Mode'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RadioListTile<String>(
-                title: const Text('Free'),
-                value: 'Free',
-                groupValue: currentMode,
-                onChanged: (val) async {
-                  await DatabaseService.setSetting(
-                    'activeTrialExpiresAt',
-                    null,
-                  );
-                  await DatabaseService.setSubscriptionModeOverride(val!);
-                  if (mounted) setState(() {});
-                  if (!context.mounted) return;
-                  Navigator.pop(context);
-                },
-              ),
-              RadioListTile<String>(
-                title: const Text('Developer'),
-                value: 'Developer',
-                groupValue: currentMode,
-                onChanged: (val) async {
-                  Navigator.pop(context);
-                  final unlocked = await _promptDeveloperPasswordAndUnlock();
-                  if (unlocked && mounted) {
-                    setState(() {});
-                  }
-                },
-              ),
-              RadioListTile<String>(
-                title: const Text('Tester'),
-                value: 'Tester',
-                groupValue: currentMode,
-                onChanged: (val) async {
-                  Navigator.pop(context);
-                  final unlocked = await _promptTesterPasswordAndUnlock30Days();
-                  if (unlocked && mounted) {
-                    setState(() {});
-                  }
-                },
-              ),
-            ],
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Authorized Access'),
+        content: const Text(
+          'Developer and Tester access are verified securely '
+          'through your CashSense account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _promptSecureAccessCode(developer: false);
+            },
+            child: const Text('Tester'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _promptSecureAccessCode(developer: true);
+            },
+            child: const Text('Developer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _promptSecureAccessCode({required bool developer}) {
+    return AccountOperations.bind(_accountGeneration, () async {
+      final accountId = await AwsApiService.currentBillingUserId();
+
+      if (!mounted) return false;
+
+      if (accountId.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sign in to authorize access.')),
+        );
+        return false;
+      }
+
+      final role = developer ? 'Developer' : 'Tester';
+
+      String enteredCode = '';
+
+      final code = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('$role Authorization'),
+          content: TextField(
+            obscureText: true,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              labelText: 'AWS access code',
+              helperText: 'Enter your authorized access code.',
+            ),
+            onChanged: (value) => enteredCode = value,
+            onSubmitted: (value) {
+              Navigator.pop(dialogContext, value);
+            },
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, enteredCode);
+              },
+              child: const Text('Authorize'),
+            ),
           ],
+        ),
+      );
+
+      enteredCode = '';
+
+      if (code == null || code.trim().isEmpty || !mounted) {
+        return false;
+      }
+
+      final service = SecureAuthorizationService.instance;
+
+      try {
+        await AccountSessionService.requireOpenedAccount();
+
+        if (await AwsApiService.currentBillingUserId() != accountId) {
+          throw StateError('The signed-in account changed.');
+        }
+
+        if (service.userId != accountId) {
+          await service.start(accountId);
+        }
+
+        if (developer) {
+          await service.authorizeDeveloper(code);
+        } else {
+          await service.authorizeTester(code);
+        }
+
+        if (!mounted) return false;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              developer
+                  ? 'Developer authorization verified.'
+                  : 'Tester authorization verified for 30 days.',
+            ),
+          ),
         );
-      },
-    );
-  }
 
-  Future<bool> _promptDeveloperPasswordAndUnlock() {
-    return AccountOperations.bind(_accountGeneration, () async {
-    final controller = TextEditingController();
-    final enteredPassword = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Developer Unlock'),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Password'),
-          onSubmitted: (value) => Navigator.pop(context, value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Unlock'),
-          ),
-        ],
-      ),
-    );
+        setState(() {});
 
-    if (enteredPassword == null || enteredPassword.isEmpty) {
-      return false;
-    }
+        return true;
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Authorization unsuccessful. Check your '
+                'access code and connection, then try again.',
+              ),
+            ),
+          );
+        }
 
-    if (enteredPassword != _developerUnlockPassword) {
-      if (!mounted) return false;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Incorrect password.')));
-      return false;
-    }
-
-    await DatabaseService.setSubscriptionModeOverride('Developer');
-    if (!mounted) return true;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Developer mode enabled.')));
-    return true;
-      });
-  }
-
-  Future<bool> _promptTesterPasswordAndUnlock30Days() {
-    return AccountOperations.bind(_accountGeneration, () async {
-    final controller = TextEditingController();
-    final enteredPassword = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Tester Unlock'),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Password'),
-          onSubmitted: (value) => Navigator.pop(context, value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Unlock'),
-          ),
-        ],
-      ),
-    );
-
-    if (enteredPassword == null || enteredPassword.isEmpty) {
-      return false;
-    }
-
-    if (enteredPassword != _testerUnlockPassword) {
-      if (!mounted) return false;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Incorrect password.')));
-      return false;
-    }
-
-    final expiresAt = DateTime.now().add(const Duration(days: 30));
-    await DatabaseService.setSetting(
-      'activeTrialExpiresAt',
-      expiresAt.toIso8601String(),
-    );
-    await DatabaseService.setSubscriptionModeOverride('Tester');
-
-    if (!mounted) return true;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tester mode enabled for 30 days.')),
-    );
-    return true;
-      });
+        return false;
+      }
+    });
   }
 
   @override
@@ -577,202 +560,218 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Column(
-              children: [
-                Card(
-                  elevation: 0,
-                  margin: EdgeInsets.zero,
-                  color: Theme.of(context).colorScheme.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .outlineVariant
-                          .withValues(alpha: 0.35),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                children: [
+                  Card(
+                    elevation: 0,
+                    margin: EdgeInsets.zero,
+                    color: Theme.of(context).colorScheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.outlineVariant.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: ValueListenableBuilder<String>(
+                      valueListenable: DatabaseService.subscriptionVersion,
+                      builder: (context, plan, _) => ListTile(
+                        leading: const Icon(
+                          Icons.workspace_premium,
+                          color: Colors.amber,
+                        ),
+                        title: const Text('Subscription'),
+                        subtitle: Text(
+                          plan == 'Developer' ? 'Developer Premium' : plan,
+                        ),
+                        trailing: TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const SubscriptionsScreen(),
+                            ),
+                          ),
+                          child: const Text('Manage'),
+                        ),
+                      ),
                     ),
                   ),
-                  child: ValueListenableBuilder<String>(
-                    valueListenable: DatabaseService.subscriptionVersion,
-                    builder: (context, plan, _) => ListTile(
-                      leading: const Icon(
-                        Icons.workspace_premium,
-                        color: Colors.amber,
+                  const SizedBox(height: 16),
+                  // Authentication card — render unconditionally (show status and actions)
+                  _buildAuthCard(context),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            ),
+            _buildSection('Appearance', [
+              Consumer<ThemeProvider>(
+                builder: (context, provider, _) {
+                  String subtitle;
+                  switch (provider.themeMode) {
+                    case ThemeMode.light:
+                      subtitle = 'Light';
+                      break;
+                    case ThemeMode.dark:
+                      subtitle = 'Dark';
+                      break;
+                    case ThemeMode.system:
+                      subtitle = 'System';
+                      break;
+                  }
+                  return Column(
+                    children: [
+                      _buildSettingsTile(
+                        'Theme',
+                        subtitle,
+                        Icons.color_lens,
+                        () => _showThemeDialog(),
                       ),
-                      title: const Text('Subscription'),
-                      subtitle: Text(plan),
-                      trailing: TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const SubscriptionsScreen(),
+                      _buildSettingsTile(
+                        'Accent Color',
+                        'Tap to choose',
+                        Icons.palette,
+                        () => _showColorPicker(),
+                        trailing: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: provider.primaryColor,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: Colors.black12),
                           ),
                         ),
-                        child: const Text('Manage'),
+                      ),
+                      // 'Widget' setting removed
+                    ],
+                  );
+                },
+              ),
+            ]),
+            _buildBillNotificationsTile(),
+            _buildHomeScreenWidgetsSection(),
+            // General section removed (notification options hidden)
+            _buildSection('Data', [
+              FutureBuilder<bool>(
+                future: AccountSessionService.hasUnassignedLegacyRecords(),
+                builder: (context, snapshot) {
+                  if (snapshot.data != true) {
+                    return const SizedBox.shrink();
+                  }
+                  return _buildSettingsTile(
+                    'Recover previous local records',
+                    'Unassigned records are preserved on this device',
+                    Icons.history,
+                    () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LegacyRecoveryScreen(),
                       ),
                     ),
+                  );
+                },
+              ),
+              _buildSettingsTile(
+                'Backup/Restore',
+                'Backup or restore your data',
+                Icons.backup,
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const BackupRestoreScreen(),
                   ),
                 ),
-                const SizedBox(height: 16),
-                // Authentication card — render unconditionally (show status and actions)
-                _buildAuthCard(context),
-                const SizedBox(height: 4),
-              ],
-            ),
-          ),
-          _buildSection('Appearance', [
-            Consumer<ThemeProvider>(
-              builder: (context, provider, _) {
-                String subtitle;
-                switch (provider.themeMode) {
-                  case ThemeMode.light:
-                    subtitle = 'Light';
-                    break;
-                  case ThemeMode.dark:
-                    subtitle = 'Dark';
-                    break;
-                  case ThemeMode.system:
-                    subtitle = 'System';
-                    break;
-                }
-                return Column(
-                  children: [
-                    _buildSettingsTile(
-                      'Theme',
-                      subtitle,
-                      Icons.color_lens,
-                      () => _showThemeDialog(),
-                    ),
-                    _buildSettingsTile(
-                      'Accent Color',
-                      'Tap to choose',
-                      Icons.palette,
-                      () => _showColorPicker(),
-                      trailing: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: provider.primaryColor,
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: Colors.black12),
-                        ),
-                      ),
-                    ),
-                    // 'Widget' setting removed
-                  ],
-                );
-              },
-            ),
-          ]),
-          _buildBillNotificationsTile(),
-          _buildHomeScreenWidgetsSection(),
-          // General section removed (notification options hidden)
-          _buildSection('Data', [
-            FutureBuilder<bool>(
-              future: AccountSessionService.hasUnassignedLegacyRecords(),
-              builder: (context, snapshot) {
-                if (snapshot.data != true) { return const SizedBox.shrink(); }
-                return _buildSettingsTile(
-                  'Recover previous local records',
-                  'Unassigned records are preserved on this device',
-                  Icons.history,
-                  () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => const LegacyRecoveryScreen(),
-                  )),
-                );
-              },
-            ),
-            _buildSettingsTile(
-              'Backup/Restore',
-              'Backup or restore your data',
-              Icons.backup,
-              () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const BackupRestoreScreen()),
               ),
-            ),
-            _buildSettingsTile(
-              'Archived Accounts',
-              'View and restore archived accounts',
-              Icons.archive,
-              () => _showArchivedAccountsDialog(),
-            ),
-            _buildSettingsTile(
-              'Clear All Data',
-              'Delete all transactions and categories',
-              Icons.delete_forever,
-              () => _showClearDataDialog(),
-              trailing: const Icon(Icons.warning, color: Colors.red),
-            ),
-          ]),
-          _buildSection('About', [
-            _buildSettingsTile(
-              'Version',
-              _versionLabel.isEmpty ? 'Loading...' : _versionLabel,
-              Icons.info,
-              () => _showVersionDialog(),
-              trailing: null,
-            ),
-            _buildSettingsTile(
-              'Privacy Policy',
-              'View privacy policy',
-              Icons.privacy_tip,
-              () => _showPrivacyDialog(),
-            ),
-            // Rate App moved to bottom under Help & Support
-            _buildSettingsTile(
-              'Terms of Service',
-              'View terms',
-              Icons.description,
-              () => _showTermsDialog(),
-            ),
-          ]),
-          // Help & Support card at the bottom
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: Card(
-              elevation: 0,
-              color: Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: BorderSide(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .outlineVariant
-                      .withValues(alpha: 0.35),
+              _buildSettingsTile(
+                'Archived Accounts',
+                'View and restore archived accounts',
+                Icons.archive,
+                () => _showArchivedAccountsDialog(),
+              ),
+              _buildSettingsTile(
+                'Clear All Data',
+                'Delete all transactions and categories',
+                Icons.delete_forever,
+                () => _showClearDataDialog(),
+                trailing: const Icon(Icons.warning, color: Colors.red),
+              ),
+            ]),
+            _buildSection('About', [
+              _buildSettingsTile(
+                'Version',
+                _versionLabel.isEmpty ? 'Loading...' : _versionLabel,
+                Icons.info,
+                () => _showVersionDialog(),
+                trailing: null,
+              ),
+              _buildSettingsTile(
+                'Privacy Policy',
+                'View privacy policy',
+                Icons.privacy_tip,
+                () => _showPrivacyDialog(),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: ReportAds.privacyOptionsRequired,
+                builder: (context, needsOptions, _) => needsOptions
+                    ? _buildSettingsTile(
+                        'Ad privacy options',
+                        'Manage advertising consent',
+                        Icons.privacy_tip_outlined,
+                        ReportAds.showPrivacyOptions,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              // Rate App moved to bottom under Help & Support
+              _buildSettingsTile(
+                'Terms of Service',
+                'View terms',
+                Icons.description,
+                () => _showTermsDialog(),
+              ),
+            ]),
+            // Help & Support card at the bottom
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              child: Card(
+                elevation: 0,
+                color: Theme.of(context).colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.outlineVariant.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.help_outline),
+                  title: const Text('Help & Support'),
+                  subtitle: const Text('Contact support or view help docs'),
+                  onTap: () => _showHelpSupportDialog(),
                 ),
               ),
-              child: ListTile(
-                leading: const Icon(Icons.help_outline),
-                title: const Text('Help & Support'),
-                subtitle: const Text('Contact support or view help docs'),
-                onTap: () => _showHelpSupportDialog(),
-              ),
             ),
-          ),
-          // Rate App card beneath Help & Support
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            child: Card(
-              elevation: 0,
-              color: Theme.of(context).colorScheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: BorderSide(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .outlineVariant
-                      .withValues(alpha: 0.35),
+            // Rate App card beneath Help & Support
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: Card(
+                elevation: 0,
+                color: Theme.of(context).colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.outlineVariant.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.star_rate, color: Colors.amber),
+                  title: const Text('Rate App'),
+                  subtitle: const Text('Leave a review on the app store'),
+                  onTap: () => _showRateAppDialog(),
                 ),
               ),
-              child: ListTile(
-                leading: const Icon(Icons.star_rate, color: Colors.amber),
-                title: const Text('Rate App'),
-                subtitle: const Text('Leave a review on the app store'),
-                onTap: () => _showRateAppDialog(),
-              ),
             ),
-          ),
           ],
         ),
       ),
@@ -1358,7 +1357,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 4,
+            ),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             iconColor: colors.primary,
             collapsedIconColor: colors.onSurfaceVariant,
@@ -1395,10 +1397,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
-                .withValues(alpha: 0.35),
+            color: Theme.of(
+              context,
+            ).colorScheme.outlineVariant.withValues(alpha: 0.35),
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1473,10 +1474,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: Theme.of(context)
-                .colorScheme
-                .outlineVariant
-                .withValues(alpha: 0.35),
+            color: Theme.of(
+              context,
+            ).colorScheme.outlineVariant.withValues(alpha: 0.35),
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1559,12 +1559,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         borderRadius: BorderRadius.circular(14),
         child: ListTile(
           minVerticalPadding: 12,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
           leading: Icon(icon, color: colors.onSurfaceVariant),
           title: Text(title),
           subtitle: Text(subtitle),
-          trailing: trailing ?? Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          trailing:
+              trailing ??
+              Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           onTap: onTap,
           onLongPress: title == 'Version'
               ? () => _showSubscriptionModeDialog()
@@ -1578,10 +1585,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await CognitoService.signOut();
     } catch (e) {
-      if (!mounted) { return; }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Sign out failed: $e')),
-      );
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Sign out failed: $e')));
     }
   }
 
@@ -1593,10 +1602,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outlineVariant
-              .withValues(alpha: 0.35),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.35),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1821,177 +1829,180 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _performRestore(String jsonData) {
     return AccountOperations.bind(_accountGeneration, () async {
-    try {
-      // Parse JSON
-      final Map<String, dynamic> backupData = jsonDecode(jsonData);
+      try {
+        // Parse JSON
+        final Map<String, dynamic> backupData = jsonDecode(jsonData);
 
-      // Validate backup data
-      if (!backupData.containsKey('version') ||
-          !backupData.containsKey('transactions')) {
-        throw Exception('Invalid backup data format');
-      }
+        // Validate backup data
+        if (!backupData.containsKey('version') ||
+            !backupData.containsKey('transactions')) {
+          throw Exception('Invalid backup data format');
+        }
 
-      // Show confirmation
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Confirm Restore'),
-          content: Text(
-            'This will replace all current data with the backup from ${backupData['timestamp'] ?? 'unknown date'}.\n\n'
-            'Transactions: ${(backupData['transactions'] as List).length}\n'
-            'Categories: ${(backupData['categories'] as List).length}\n'
-            'Accounts: ${(backupData['accounts'] as List).length}\n'
-            'Bills: ${(backupData['bills'] as List).length}\n\n'
-            'Payment history: ${backupData.containsKey('payments_history') || backupData.containsKey('bill_occurrence_status') ? 'Included' : 'Not found'}\n\n'
-            'This action cannot be undone. Continue?',
+        // Show confirmation
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Confirm Restore'),
+            content: Text(
+              'This will replace all current data with the backup from ${backupData['timestamp'] ?? 'unknown date'}.\n\n'
+              'Transactions: ${(backupData['transactions'] as List).length}\n'
+              'Categories: ${(backupData['categories'] as List).length}\n'
+              'Accounts: ${(backupData['accounts'] as List).length}\n'
+              'Bills: ${(backupData['bills'] as List).length}\n\n'
+              'Payment history: ${backupData.containsKey('payments_history') || backupData.containsKey('bill_occurrence_status') ? 'Included' : 'Not found'}\n\n'
+              'This action cannot be undone. Continue?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text(
+                  'Restore',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Restore', style: TextStyle(color: Colors.red)),
-            ),
-          ],
-        ),
-      );
+        );
 
-      if (confirmed != true) return;
+        if (confirmed != true) return;
 
-      // Clear existing data
-      await DatabaseService.clearAllData();
+        // Clear existing data
+        await DatabaseService.clearAllData();
 
-      // Restore payees (if present)
-      if (backupData.containsKey('payees')) {
-        final payees = backupData['payees'] as List;
-        for (var payee in payees) {
-          if (payee is Map<String, dynamic>) {
-            await DatabaseService.addPayee(payee);
-          } else if (payee is Map) {
-            await DatabaseService.addPayee(Map<String, dynamic>.from(payee));
+        // Restore payees (if present)
+        if (backupData.containsKey('payees')) {
+          final payees = backupData['payees'] as List;
+          for (var payee in payees) {
+            if (payee is Map<String, dynamic>) {
+              await DatabaseService.addPayee(payee);
+            } else if (payee is Map) {
+              await DatabaseService.addPayee(Map<String, dynamic>.from(payee));
+            }
           }
         }
-      }
 
-      // Restore categories first
-      for (var catData in backupData['categories'] as List) {
-        final category = models.Category(
-          id: catData['id'],
-          name: catData['name'],
-          iconCodePoint: catData['iconCodePoint'] ?? '0xe88a',
-          colorValue: catData['colorValue'] ?? '0xFF4CAF50',
-          type: catData['type'] == 'income'
-              ? models.CategoryType.income
-              : models.CategoryType.expense,
-          isDefault: catData['isDefault'] ?? false,
-          budgetLimit: catData['budgetLimit']?.toDouble(),
-          image: catData['image'],
-        );
-        await DatabaseService.addCategory(category);
-      }
+        // Restore categories first
+        for (var catData in backupData['categories'] as List) {
+          final category = models.Category(
+            id: catData['id'],
+            name: catData['name'],
+            iconCodePoint: catData['iconCodePoint'] ?? '0xe88a',
+            colorValue: catData['colorValue'] ?? '0xFF4CAF50',
+            type: catData['type'] == 'income'
+                ? models.CategoryType.income
+                : models.CategoryType.expense,
+            isDefault: catData['isDefault'] ?? false,
+            budgetLimit: catData['budgetLimit']?.toDouble(),
+            image: catData['image'],
+          );
+          await DatabaseService.addCategory(category);
+        }
 
-      // Restore accounts
-      for (var accData in backupData['accounts'] as List) {
-        final account = Account(
-          id: accData['id'],
-          name: accData['name'],
-          type: AccountType.values.firstWhere(
-            (e) => e.toString().split('.').last == accData['type'],
-            orElse: () => AccountType.bank,
-          ),
-          balance: accData['balance'].toDouble(),
-          isActive: accData['isActive'] ?? true,
-          currency: accData['currency'] ?? 'USD',
-          description: accData['description'],
-          accountNumber: accData['accountNumber'],
-          availableBalance: accData['availableBalance'] == null
-              ? null
-              : (accData['availableBalance'] as num).toDouble(),
-          customType: accData['customType'],
-        );
-        await DatabaseService.addAccount(account);
-      }
+        // Restore accounts
+        for (var accData in backupData['accounts'] as List) {
+          final account = Account(
+            id: accData['id'],
+            name: accData['name'],
+            type: AccountType.values.firstWhere(
+              (e) => e.toString().split('.').last == accData['type'],
+              orElse: () => AccountType.bank,
+            ),
+            balance: accData['balance'].toDouble(),
+            isActive: accData['isActive'] ?? true,
+            currency: accData['currency'] ?? 'USD',
+            description: accData['description'],
+            accountNumber: accData['accountNumber'],
+            availableBalance: accData['availableBalance'] == null
+                ? null
+                : (accData['availableBalance'] as num).toDouble(),
+            customType: accData['customType'],
+          );
+          await DatabaseService.addAccount(account);
+        }
 
-      // Restore transactions
-      for (var txData in backupData['transactions'] as List) {
-        final transaction = Transaction(
-          id: txData['id'],
-          amount: txData['amount'].toDouble(),
-          type: txData['type'] == 'income'
-              ? TransactionType.income
-              : TransactionType.expense,
-          categoryId: txData['categoryId'],
-          date: DateTime.parse(txData['date']),
-          description: txData['description'],
-          note: txData['note'],
-          accountId: txData['accountId'],
-          billId: txData['billId'],
-          payeeId: txData['payeeId'],
-          payerId: txData['payerId'],
-          cleared: txData['cleared'],
-          createdAt: txData['createdAt'] != null
-              ? DateTime.parse(txData['createdAt'])
-              : DateTime.now(),
-          sortOrder: txData['sortOrder'] is num
-              ? (txData['sortOrder'] as num).toInt()
-              : int.tryParse(txData['sortOrder']?.toString() ?? ''),
-          isArchived: txData['isArchived'] ?? false,
-        );
-        await DatabaseService.addTransaction(transaction);
-      }
+        // Restore transactions
+        for (var txData in backupData['transactions'] as List) {
+          final transaction = Transaction(
+            id: txData['id'],
+            amount: txData['amount'].toDouble(),
+            type: txData['type'] == 'income'
+                ? TransactionType.income
+                : TransactionType.expense,
+            categoryId: txData['categoryId'],
+            date: DateTime.parse(txData['date']),
+            description: txData['description'],
+            note: txData['note'],
+            accountId: txData['accountId'],
+            billId: txData['billId'],
+            payeeId: txData['payeeId'],
+            payerId: txData['payerId'],
+            cleared: txData['cleared'],
+            createdAt: txData['createdAt'] != null
+                ? DateTime.parse(txData['createdAt'])
+                : DateTime.now(),
+            sortOrder: txData['sortOrder'] is num
+                ? (txData['sortOrder'] as num).toInt()
+                : int.tryParse(txData['sortOrder']?.toString() ?? ''),
+            isArchived: txData['isArchived'] ?? false,
+          );
+          await DatabaseService.addTransaction(transaction);
+        }
 
-      // Restore bills
-      for (var billData in backupData['bills'] as List) {
-        final bill = Bill.fromJson(Map<String, dynamic>.from(billData));
-        await DatabaseService.addBill(bill);
-      }
+        // Restore bills
+        for (var billData in backupData['bills'] as List) {
+          final bill = Bill.fromJson(Map<String, dynamic>.from(billData));
+          await DatabaseService.addBill(bill);
+        }
 
-      // Restore settings (if included)
-      if (backupData.containsKey('settings')) {
-        final settings = backupData['settings'] as Map<String, dynamic>;
-        for (var entry in settings.entries) {
-          await DatabaseService.setSetting(entry.key, entry.value);
+        // Restore settings (if included)
+        if (backupData.containsKey('settings')) {
+          final settings = backupData['settings'] as Map<String, dynamic>;
+          for (var entry in settings.entries) {
+            await DatabaseService.setSetting(entry.key, entry.value);
+          }
+        }
+
+        // Restore payment history / bill occurrence statuses (if included)
+        if (backupData.containsKey('payments_history') ||
+            backupData.containsKey('bill_occurrence_status')) {
+          try {
+            final occ =
+                (backupData['payments_history'] ??
+                        backupData['bill_occurrence_status'])
+                    as Map<String, dynamic>;
+            await DatabaseService.importBillOccurrenceStatuses(occ);
+          } catch (e) {
+            // ignore restore failures for occurrence statuses
+          }
+        }
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Data restored successfully!'),
+              backgroundColor: Colors.blueGrey[400],
+            ),
+          );
+          // Refresh the UI
+          setState(() {});
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error restoring data: $e'),
+              backgroundColor: Colors.blueGrey[400],
+              duration: const Duration(seconds: 4),
+            ),
+          );
         }
       }
-
-      // Restore payment history / bill occurrence statuses (if included)
-      if (backupData.containsKey('payments_history') ||
-          backupData.containsKey('bill_occurrence_status')) {
-        try {
-          final occ =
-              (backupData['payments_history'] ??
-                      backupData['bill_occurrence_status'])
-                  as Map<String, dynamic>;
-          await DatabaseService.importBillOccurrenceStatuses(occ);
-        } catch (e) {
-          // ignore restore failures for occurrence statuses
-        }
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Data restored successfully!'),
-            backgroundColor: Colors.blueGrey[400],
-          ),
-        );
-        // Refresh the UI
-        setState(() {});
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error restoring data: $e'),
-            backgroundColor: Colors.blueGrey[400],
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    }
-      });
+    });
   }
 
   void _showClearDataDialog() {
@@ -2168,50 +2179,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _clearData(_ClearDataOption option) {
     return AccountOperations.bind(_accountGeneration, () async {
-    try {
-      switch (option) {
-        case _ClearDataOption.accounts:
-          await DatabaseService.clearAccountsOnly();
-          break;
-        case _ClearDataOption.transactions:
-          await DatabaseService.clearTransactionsOnly();
-          break;
-        case _ClearDataOption.billsKeepPayments:
-          await DatabaseService.clearBillsOnly(includePayments: false);
-          break;
-        case _ClearDataOption.billsAndPayments:
-          await DatabaseService.clearBillsOnly(includePayments: true);
-          break;
-        case _ClearDataOption.payeesAndPayers:
-          await DatabaseService.clearPayeesAndPayersOnly();
-          break;
-        case _ClearDataOption.categories:
-          await DatabaseService.clearCategoriesOnly();
-          break;
-        case _ClearDataOption.allData:
-          await DatabaseService.clearAllData();
-          break;
+      try {
+        switch (option) {
+          case _ClearDataOption.accounts:
+            await DatabaseService.clearAccountsOnly();
+            break;
+          case _ClearDataOption.transactions:
+            await DatabaseService.clearTransactionsOnly();
+            break;
+          case _ClearDataOption.billsKeepPayments:
+            await DatabaseService.clearBillsOnly(includePayments: false);
+            break;
+          case _ClearDataOption.billsAndPayments:
+            await DatabaseService.clearBillsOnly(includePayments: true);
+            break;
+          case _ClearDataOption.payeesAndPayers:
+            await DatabaseService.clearPayeesAndPayersOnly();
+            break;
+          case _ClearDataOption.categories:
+            await DatabaseService.clearCategoriesOnly();
+            break;
+          case _ClearDataOption.allData:
+            await DatabaseService.clearAllData();
+            break;
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(_clearDataSuccessMessage(option)),
+              backgroundColor: Colors.blueGrey[400],
+            ),
+          );
+          setState(() {});
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error clearing data: $e'),
+              backgroundColor: Colors.blueGrey[400],
+            ),
+          );
+        }
       }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_clearDataSuccessMessage(option)),
-            backgroundColor: Colors.blueGrey[400],
-          ),
-        );
-        setState(() {});
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error clearing data: $e'),
-            backgroundColor: Colors.blueGrey[400],
-          ),
-        );
-      }
-    }
-      });
+    });
   }
 
   void _showVersionDialog() async {
@@ -2616,46 +2627,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _openNotificationSettings() {
     return AccountOperations.bind(_accountGeneration, () async {
-    // Open device notification settings for this app
-    String url;
+      // Open device notification settings for this app
+      String url;
 
-    if (Platform.isIOS) {
-      // iOS app-specific notification settings
-      url = 'app-settings:';
-    } else if (Platform.isAndroid) {
-      // Android app-specific notification settings
-      // Note: This opens the app's notification settings page
-      url = 'app-settings://notification';
-    } else {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Notification settings not available on this platform',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-
-    try {
-      final Uri settingsUri = Uri.parse(url);
-      if (await canLaunchUrl(settingsUri)) {
-        await launchUrl(settingsUri);
+      if (Platform.isIOS) {
+        // iOS app-specific notification settings
+        url = 'app-settings:';
+      } else if (Platform.isAndroid) {
+        // Android app-specific notification settings
+        // Note: This opens the app's notification settings page
+        url = 'app-settings://notification';
       } else {
-        // Fallback: show a dialog with instructions
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Notification settings not available on this platform',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
+      try {
+        final Uri settingsUri = Uri.parse(url);
+        if (await canLaunchUrl(settingsUri)) {
+          await launchUrl(settingsUri);
+        } else {
+          // Fallback: show a dialog with instructions
+          if (context.mounted) {
+            _showNotificationInstructions();
+          }
+        }
+      } catch (e) {
+        // If there's an error, show instructions dialog
         if (context.mounted) {
           _showNotificationInstructions();
         }
       }
-    } catch (e) {
-      // If there's an error, show instructions dialog
-      if (context.mounted) {
-        _showNotificationInstructions();
-      }
-    }
-      });
+    });
   }
 
   void _showNotificationInstructions() {
@@ -2831,59 +2842,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _openRatingPage() {
     return AccountOperations.bind(_accountGeneration, () async {
-    // Define your app's store URLs
-    const iosAppStoreUrl =
-        'https://apps.apple.com/app/id6741378616'; // App Store ID provided by user
-    const androidPlayStoreUrl =
-        'https://play.google.com/store/apps/details?id=com.example.cashsense'; // Replace with your actual package name
+      // Define your app's store URLs
+      const iosAppStoreUrl =
+          'https://apps.apple.com/app/id6741378616'; // App Store ID provided by user
+      const androidPlayStoreUrl =
+          'https://play.google.com/store/apps/details?id=com.example.cashsense'; // Replace with your actual package name
 
-    if (Platform.isIOS) {
-      // Prefer the itms-apps scheme to open the App Store directly to the review page.
-      // Format: itms-apps://apps.apple.com/app/id<APP_ID>?action=write-review
-      final Uri itmsReviewUri = Uri.parse(
-        'itms-apps://apps.apple.com/app/id6741378616?action=write-review',
-      );
-      final Uri httpsReviewUri = Uri.parse(iosAppStoreUrl);
-
-      // Try to open App Store via itms-apps first, fall back to https if that fails.
-      if (await canLaunchUrl(itmsReviewUri)) {
-        await launchUrl(itmsReviewUri, mode: LaunchMode.externalApplication);
-        return;
-      }
-
-      if (await canLaunchUrl(httpsReviewUri)) {
-        await launchUrl(httpsReviewUri, mode: LaunchMode.externalApplication);
-        return;
-      }
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open App Store')),
+      if (Platform.isIOS) {
+        // Prefer the itms-apps scheme to open the App Store directly to the review page.
+        // Format: itms-apps://apps.apple.com/app/id<APP_ID>?action=write-review
+        final Uri itmsReviewUri = Uri.parse(
+          'itms-apps://apps.apple.com/app/id6741378616?action=write-review',
         );
-      }
-      return;
-    } else if (Platform.isAndroid) {
-      final Uri playUri = Uri.parse(androidPlayStoreUrl);
-      if (await canLaunchUrl(playUri)) {
-        await launchUrl(playUri, mode: LaunchMode.externalApplication);
+        final Uri httpsReviewUri = Uri.parse(iosAppStoreUrl);
+
+        // Try to open App Store via itms-apps first, fall back to https if that fails.
+        if (await canLaunchUrl(itmsReviewUri)) {
+          await launchUrl(itmsReviewUri, mode: LaunchMode.externalApplication);
+          return;
+        }
+
+        if (await canLaunchUrl(httpsReviewUri)) {
+          await launchUrl(httpsReviewUri, mode: LaunchMode.externalApplication);
+          return;
+        }
+
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not open App Store')),
+          );
+        }
+        return;
+      } else if (Platform.isAndroid) {
+        final Uri playUri = Uri.parse(androidPlayStoreUrl);
+        if (await canLaunchUrl(playUri)) {
+          await launchUrl(playUri, mode: LaunchMode.externalApplication);
+        } else {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Could not open Play Store')),
+            );
+          }
+        }
+        return;
       } else {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not open Play Store')),
+            const SnackBar(
+              content: Text('App store not available on this platform'),
+            ),
           );
         }
+        return;
       }
-      return;
-    } else {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('App store not available on this platform'),
-          ),
-        );
-      }
-      return;
-    }
-      });
+    });
   }
 }

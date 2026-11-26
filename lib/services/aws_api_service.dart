@@ -38,10 +38,12 @@ class AwsApiService {
   }) async {
     final idToken = await _billingTokenForUser(expectedUserId);
     final response = await HttpService.execute(
-      () => http.get(
-        _billingUri('/users/me'),
-        headers: {'Authorization': 'Bearer $idToken'},
-      ).timeout(const Duration(seconds: 30)),
+      () => http
+          .get(
+            _billingUri('/users/me'),
+            headers: {'Authorization': 'Bearer $idToken'},
+          )
+          .timeout(const Duration(seconds: 30)),
     );
     _throwIfNotOk(response);
     if (await currentBillingUserId() != expectedUserId) {
@@ -56,6 +58,113 @@ class AwsApiService {
       throw StateError('Billing membership belongs to a different account.');
     }
     return user;
+  }
+
+  // Secure backend-managed Developer and Tester authorization.
+
+  static Future<Map<String, dynamic>> fetchAccessStatus({
+    required String expectedUserId,
+  }) {
+    return _secureAccessRequest(
+      path: '/access/status',
+      expectedUserId: expectedUserId,
+    );
+  }
+
+  static Future<Map<String, dynamic>> authorizeDeveloper({
+    required String expectedUserId,
+    required String accessCode,
+  }) {
+    return _secureAccessRequest(
+      path: '/access/developer',
+      expectedUserId: expectedUserId,
+      accessCode: accessCode,
+    );
+  }
+
+  static Future<Map<String, dynamic>> authorizeTester({
+    required String expectedUserId,
+    required String accessCode,
+  }) {
+    return _secureAccessRequest(
+      path: '/access/tester',
+      expectedUserId: expectedUserId,
+      accessCode: accessCode,
+    );
+  }
+
+  static Future<Map<String, dynamic>> _secureAccessRequest({
+    required String path,
+    required String expectedUserId,
+    String? accessCode,
+  }) async {
+    if (!isConfigured) {
+      throw StateError('CashSense API is not configured.');
+    }
+
+    final uri = _buildUri(path);
+
+    if (uri.scheme != 'https' || uri.host.isEmpty) {
+      throw StateError('Secure HTTPS authorization is required.');
+    }
+
+    if (await currentBillingUserId() != expectedUserId) {
+      throw StateError('The signed-in account has changed.');
+    }
+
+    final token = await _billingTokenForUser(expectedUserId);
+
+    final headers = <String, String>{
+      'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    };
+
+    late final http.Response response;
+
+    if (accessCode == null) {
+      response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
+    } else {
+      final code = accessCode.trim();
+
+      if (!RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(code)) {
+        throw const FormatException('Invalid access code format.');
+      }
+
+      response = await http
+          .post(uri, headers: headers, body: jsonEncode({'accessCode': code}))
+          .timeout(const Duration(seconds: 20));
+    }
+
+    if (await currentBillingUserId() != expectedUserId) {
+      throw StateError('The signed-in account has changed.');
+    }
+
+    if (response.statusCode == 429) {
+      throw StateError('Too many authorization attempts. Try again shortly.');
+    }
+
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw StateError('Authorization was not accepted.');
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('Authorization could not be completed.');
+    }
+
+    final decoded = jsonDecode(response.body);
+
+    if (decoded is! Map<String, dynamic>) {
+      throw StateError('Invalid authorization response.');
+    }
+
+    if (decoded['ok'] == false) {
+      throw StateError('Authorization was not accepted.');
+    }
+
+    return decoded;
   }
 
   static Future<String> getIdToken() async {
@@ -144,7 +253,9 @@ class AwsApiService {
   /// Billing never falls back to a locally cached account ID.
   static Future<String> currentBillingUserId() async {
     final user = await Amplify.Auth.getCurrentUser();
-    if (user.userId.trim().isEmpty) throw StateError('Sign in before using billing.');
+    if (user.userId.trim().isEmpty) {
+      throw StateError('Sign in before using billing.');
+    }
     return user.userId.trim();
   }
 
@@ -849,17 +960,19 @@ class AwsApiService {
     final uri = _billingUri('/billing/apple/verify');
 
     final response = await HttpService.execute(
-      () => http.post(
-        uri,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $idToken',
-        },
-        body: jsonEncode({
-          'productId': productId,
-          'transactionId': transactionId,
-        }),
-      ).timeout(const Duration(seconds: 30)),
+      () => http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+            },
+            body: jsonEncode({
+              'productId': productId,
+              'transactionId': transactionId,
+            }),
+          )
+          .timeout(const Duration(seconds: 30)),
     );
 
     _throwIfNotOk(response);
@@ -897,20 +1010,22 @@ class AwsApiService {
     }
     final idToken = await _billingTokenForUser(accountId);
     final response = await HttpService.execute(
-      () => http.post(
-        _billingUri('/billing/google-play/verify'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $idToken',
-        },
-        body: jsonEncode({
-          'productId': productId,
-          'purchaseToken': purchaseToken,
-          if (purchaseId != null && purchaseId.isNotEmpty)
-            'purchaseId': purchaseId,
-          if (source != null && source.isNotEmpty) 'source': source,
-        }),
-      ).timeout(const Duration(seconds: 30)),
+      () => http
+          .post(
+            _billingUri('/billing/google-play/verify'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $idToken',
+            },
+            body: jsonEncode({
+              'productId': productId,
+              'purchaseToken': purchaseToken,
+              if (purchaseId != null && purchaseId.isNotEmpty)
+                'purchaseId': purchaseId,
+              if (source != null && source.isNotEmpty) 'source': source,
+            }),
+          )
+          .timeout(const Duration(seconds: 30)),
     );
     _throwIfNotOk(response);
     if (await currentBillingUserId() != accountId) {

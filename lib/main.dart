@@ -154,11 +154,14 @@ Future<void> _mountAccountApp() async {
 
   // Kick off non-critical initializations after first frame so UI can render fast.
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(AccountOperations.run(() =>
-      _startDeferredInits(isSignedIn, userSession, lookupsState),
-    ).catchError((Object e) { debugPrint('Account initialization stopped: $e'); }));
+    unawaited(
+      AccountOperations.run(
+        () => _startDeferredInits(isSignedIn, userSession, lookupsState),
+      ).catchError((Object e) {
+        debugPrint('Account initialization stopped: $e');
+      }),
+    );
   });
-
 }
 
 Future<void> _safeInitStep(
@@ -365,10 +368,7 @@ class CashSenseApp extends StatelessWidget {
 class AppLifecycleBiometricLock extends StatefulWidget {
   final Widget child;
 
-  const AppLifecycleBiometricLock({
-    super.key,
-    required this.child,
-  });
+  const AppLifecycleBiometricLock({super.key, required this.child});
 
   @override
   State<AppLifecycleBiometricLock> createState() =>
@@ -411,6 +411,7 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(AccountSessionService.refreshMembershipOnResume());
       PushTokenService.resetBadgeCount();
       unawaited(HomeScreenWidgetService.syncNow());
     }

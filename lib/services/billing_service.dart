@@ -17,39 +17,45 @@ class BillingService {
   static Stream<String> get verifiedPurchases =>
       _verifiedPurchaseController.stream;
 
-  static final StreamController<Map<String, dynamic>> _stagingProfileController =
+  static final StreamController<Map<String, dynamic>>
+  _stagingProfileController =
       StreamController<Map<String, dynamic>>.broadcast();
   static Stream<Map<String, dynamic>> get stagingProfiles =>
       _stagingProfileController.stream;
   static Map<String, dynamic>? _latestStagingProfile;
-  static Map<String, dynamic>? get latestStagingProfile => _latestStagingProfile;
+  static Map<String, dynamic>? get latestStagingProfile =>
+      _latestStagingProfile;
   static bool get isStaging => AwsApiService.isBillingStaging;
 
   static Future<Map<String, dynamic>> refreshStagingProfile() {
     return AccountOperations.run(() async {
-    if (!isStaging) throw StateError('Staging billing is not enabled.');
-    final accountId = await _verifiedAccountId();
-    if (accountId == null) {
-      throw StateError('Sign in and finish opening your account first.');
-    }
-    final profile = await AwsApiService.fetchBillingProfile(
-      expectedUserId: accountId,
-    );
-    // Keep staging diagnostics in memory, separate from normal Premium state.
-    _latestStagingProfile = Map<String, dynamic>.unmodifiable(profile);
-    _stagingProfileController.add(_latestStagingProfile!);
-    return _latestStagingProfile!;
-      });
+      if (!isStaging) throw StateError('Staging billing is not enabled.');
+      final accountId = await _verifiedAccountId();
+      if (accountId == null) {
+        throw StateError('Sign in and finish opening your account first.');
+      }
+      final profile = await AwsApiService.fetchBillingProfile(
+        expectedUserId: accountId,
+      );
+      // Keep staging diagnostics in memory, separate from normal Premium state.
+      _latestStagingProfile = Map<String, dynamic>.unmodifiable(profile);
+      _stagingProfileController.add(_latestStagingProfile!);
+      return _latestStagingProfile!;
+    });
   }
 
   /// Only diagnostics are refreshed; a submitted sheet is not AWS approval.
   static Future<List<Map<String, String>>> refundableTestTransactions() {
     return AccountOperations.run(() async {
       if (!isStaging || !Platform.isIOS) {
-        throw StateError('Test refunds are available only in iOS staging builds.');
+        throw StateError(
+          'Test refunds are available only in iOS staging builds.',
+        );
       }
       final owner = await _verifiedAccountId();
-      if (owner == null) { throw StateError('Sign in to your test account first.'); }
+      if (owner == null) {
+        throw StateError('Sign in to your test account first.');
+      }
       final transactions = await CashSenseRefundTest.transactions(owner);
       if (await _verifiedAccountId() != owner) {
         throw StateError('Account changed while loading test purchases.');
@@ -61,7 +67,9 @@ class BillingService {
   static Future<String> requestTestRefund(Map<String, String> transaction) {
     return AccountOperations.run(() async {
       if (!isStaging || !Platform.isIOS) {
-        throw StateError('Test refunds are available only in iOS staging builds.');
+        throw StateError(
+          'Test refunds are available only in iOS staging builds.',
+        );
       }
       final owner = await _verifiedAccountId();
       final id = transaction['id'];
@@ -130,14 +138,14 @@ class BillingService {
   /// verification bound to the authenticated Cognito account.
   static Future<String?> _verifiedAccountId() {
     return AccountOperations.run(() async {
-    try {
-      final userId = await AwsApiService.currentBillingUserId();
-      return userId;
-    } catch (e) {
-      debugPrint('Billing account verification failed: $e');
-      return null;
-    }
-      });
+      try {
+        final userId = await AwsApiService.currentBillingUserId();
+        return userId;
+      } catch (e) {
+        debugPrint('Billing account verification failed: $e');
+        return null;
+      }
+    });
   }
 
   static String _purchaseKey(PurchaseDetails purchase) {
@@ -147,176 +155,181 @@ class BillingService {
     return 'android:${purchase.verificationData.serverVerificationData}';
   }
 
-  static Future<void> _processPurchaseUpdates(
-    List<PurchaseDetails> purchases,
-  ) {
+  static Future<void> _processPurchaseUpdates(List<PurchaseDetails> purchases) {
     return AccountOperations.run(() async {
-    bool restoredPurchaseVerified = false;
-    for (final purchase in purchases) {
-      if (purchase.status == PurchaseStatus.error ||
-          purchase.status == PurchaseStatus.canceled) {
-        _purchaseAccountsByProduct.remove(purchase.productID);
-        _statusController.add('Purchase canceled or rejected by the store.');
-        if (purchase.pendingCompletePurchase) {
-          try {
-            await _iap.completePurchase(purchase);
-          } catch (e) {
-            debugPrint('Store completion failed: $e');
+      bool restoredPurchaseVerified = false;
+      for (final purchase in purchases) {
+        if (purchase.status == PurchaseStatus.error ||
+            purchase.status == PurchaseStatus.canceled) {
+          _purchaseAccountsByProduct.remove(purchase.productID);
+          _statusController.add('Purchase canceled or rejected by the store.');
+          if (purchase.pendingCompletePurchase) {
+            try {
+              await _iap.completePurchase(purchase);
+            } catch (e) {
+              debugPrint('Store completion failed: $e');
+            }
           }
+          continue;
         }
-        continue;
-      }
-      if (purchase.status != PurchaseStatus.purchased &&
-          purchase.status != PurchaseStatus.restored) {
-        continue;
-      }
-
-      final accountId = await _verifiedAccountId();
-      if (accountId == null) {
-        debugPrint('Store verification deferred: no active CashSense account.');
-        continue;
-      }
-
-      final key = _purchaseKey(purchase);
-      if (key.isEmpty ||
-          (Platform.isIOS && (purchase.purchaseID?.trim().isEmpty ?? true)) ||
-          (Platform.isAndroid &&
-              purchase.verificationData.serverVerificationData
-                  .trim()
-                  .isEmpty)) {
-        debugPrint('Store verification deferred: missing purchase identifier.');
-        continue;
-      }
-
-      // Never move an in-flight purchase to another CashSense account.
-      final originalAccount = _pendingAccounts.putIfAbsent(
-        key,
-        () => _purchaseAccountsByProduct[purchase.productID] ?? accountId,
-      );
-      if (originalAccount != accountId) {
-        debugPrint('Store verification deferred: account has changed.');
-        continue;
-      }
-      _pendingPurchases[key] = purchase;
-      if ((_failures[key] ?? 0) >= _maxAttempts) continue;
-      final retryAt = _retryAfter[key];
-      if (retryAt != null && DateTime.now().isBefore(retryAt)) {
-        _schedulePurchaseRecovery();
-        continue;
-      }
-      if (!_verifying.add(key)) continue;
-
-      try {
-        String? verifiedPlan;
-        if (Platform.isIOS) {
-          verifiedPlan = await AwsApiService.verifyApplePurchase(
-            productId: purchase.productID,
-            transactionId: purchase.purchaseID!.trim(),
-            expectedUserId: accountId,
-          );
-        } else if (Platform.isAndroid) {
-          verifiedPlan = await AwsApiService.verifyAndroidPurchase(
-            productId: purchase.productID,
-            purchaseToken: purchase.verificationData.serverVerificationData,
-            purchaseId: purchase.purchaseID,
-            source: purchase.verificationData.source,
-            expectedUserId: accountId,
-          );
-        } else {
-          throw UnsupportedError('Unsupported billing platform.');
+        if (purchase.status != PurchaseStatus.purchased &&
+            purchase.status != PurchaseStatus.restored) {
+          continue;
         }
 
-        if (await _verifiedAccountId() != accountId) {
-          throw StateError('Account changed during purchase verification.');
-        }
-        if (isStaging) {
-          await refreshStagingProfile();
-        } else {
-          // Normal builds also require AWS verification. Keep explicit local
-          // developer/tester/free modes, rather than overriding their selection.
-          final profile = await AwsApiService.fetchBillingProfile(
-            expectedUserId: accountId,
-          );
-          if (profile['isPremium'] != true || verifiedPlan == null) {
-            throw StateError('AWS did not confirm active Premium access.');
-          }
-          if (await _verifiedAccountId() != accountId) {
-            throw StateError('Account changed while refreshing Premium.');
-          }
-          if (DatabaseService.getSubscriptionModeOverride() == null) {
-            await DatabaseService.setSubscriptionPlan(verifiedPlan);
-          }
-        }
-        // Retain the pending record if store completion fails, so it can retry.
-        if (purchase.pendingCompletePurchase) {
-          await _iap.completePurchase(purchase);
-        }
-        _statusController.add('Purchase verified by AWS.');
-        _pendingPurchases.remove(key);
-        _pendingAccounts.remove(key);
-        _purchaseAccountsByProduct.remove(purchase.productID);
-        _failures.remove(key);
-        _retryAfter.remove(key);
-        if (await _verifiedAccountId() == accountId) {
-          if (!isStaging) _verifiedPurchaseController.add(accountId);
-          if (purchase.status == PurchaseStatus.restored) {
-            restoredPurchaseVerified = true;
-          }
-        }
-      } catch (e) {
-        _statusController.add('Purchase processing needs a retry. Refresh AWS membership for the current status.');
-        debugPrint('Store purchase verification deferred: $e');
-        final failures = (_failures[key] ?? 0) + 1;
-        _failures[key] = failures;
-        if (failures < _maxAttempts) {
-          _retryAfter[key] = DateTime.now().add(_retryDelay);
-          _schedulePurchaseRecovery();
-        } else {
+        final accountId = await _verifiedAccountId();
+        if (accountId == null) {
           debugPrint(
-            'Automatic retry limit reached; restore/relaunch required.',
+            'Store verification deferred: no active CashSense account.',
           );
+          continue;
         }
-      } finally {
-        _verifying.remove(key);
-      }
-    }
 
-    final completer = _restoreCompleter;
-    if (restoredPurchaseVerified &&
-        completer != null &&
-        !completer.isCompleted) {
-      completer.complete(true);
-    }
-      });
+        final key = _purchaseKey(purchase);
+        if (key.isEmpty ||
+            (Platform.isIOS && (purchase.purchaseID?.trim().isEmpty ?? true)) ||
+            (Platform.isAndroid &&
+                purchase.verificationData.serverVerificationData
+                    .trim()
+                    .isEmpty)) {
+          debugPrint(
+            'Store verification deferred: missing purchase identifier.',
+          );
+          continue;
+        }
+
+        // Never move an in-flight purchase to another CashSense account.
+        final originalAccount = _pendingAccounts.putIfAbsent(
+          key,
+          () => _purchaseAccountsByProduct[purchase.productID] ?? accountId,
+        );
+        if (originalAccount != accountId) {
+          debugPrint('Store verification deferred: account has changed.');
+          continue;
+        }
+        _pendingPurchases[key] = purchase;
+        if ((_failures[key] ?? 0) >= _maxAttempts) continue;
+        final retryAt = _retryAfter[key];
+        if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+          _schedulePurchaseRecovery();
+          continue;
+        }
+        if (!_verifying.add(key)) continue;
+
+        try {
+          String? verifiedPlan;
+          if (Platform.isIOS) {
+            verifiedPlan = await AwsApiService.verifyApplePurchase(
+              productId: purchase.productID,
+              transactionId: purchase.purchaseID!.trim(),
+              expectedUserId: accountId,
+            );
+          } else if (Platform.isAndroid) {
+            verifiedPlan = await AwsApiService.verifyAndroidPurchase(
+              productId: purchase.productID,
+              purchaseToken: purchase.verificationData.serverVerificationData,
+              purchaseId: purchase.purchaseID,
+              source: purchase.verificationData.source,
+              expectedUserId: accountId,
+            );
+          } else {
+            throw UnsupportedError('Unsupported billing platform.');
+          }
+
+          if (await _verifiedAccountId() != accountId) {
+            throw StateError('Account changed during purchase verification.');
+          }
+          if (isStaging) {
+            await refreshStagingProfile();
+          } else {
+            final profile = await DatabaseService.refreshPaidEntitlement(
+              accountId,
+            );
+            if (profile == null ||
+                verifiedPlan == null ||
+                DatabaseService.paidSubscriptionPlan == 'Free') {
+              throw StateError(
+                'AWS did not confirm active paid Premium access.',
+              );
+            }
+            if (await _verifiedAccountId() != accountId) {
+              throw StateError('Account changed while refreshing Premium.');
+            }
+          }
+          // Retain the pending record if store completion fails, so it can retry.
+          if (purchase.pendingCompletePurchase) {
+            await _iap.completePurchase(purchase);
+          }
+          _statusController.add('Purchase verified by AWS.');
+          _pendingPurchases.remove(key);
+          _pendingAccounts.remove(key);
+          _purchaseAccountsByProduct.remove(purchase.productID);
+          _failures.remove(key);
+          _retryAfter.remove(key);
+          if (await _verifiedAccountId() == accountId) {
+            if (!isStaging) _verifiedPurchaseController.add(accountId);
+            if (purchase.status == PurchaseStatus.restored) {
+              restoredPurchaseVerified = true;
+            }
+          }
+        } catch (e) {
+          _statusController.add(
+            'Purchase processing needs a retry. Refresh AWS membership for the current status.',
+          );
+          debugPrint('Store purchase verification deferred: $e');
+          final failures = (_failures[key] ?? 0) + 1;
+          _failures[key] = failures;
+          if (failures < _maxAttempts) {
+            _retryAfter[key] = DateTime.now().add(_retryDelay);
+            _schedulePurchaseRecovery();
+          } else {
+            debugPrint(
+              'Automatic retry limit reached; restore/relaunch required.',
+            );
+          }
+        } finally {
+          _verifying.remove(key);
+        }
+      }
+
+      final completer = _restoreCompleter;
+      if (restoredPurchaseVerified &&
+          completer != null &&
+          !completer.isCompleted) {
+        completer.complete(true);
+      }
+    });
   }
 
   static void _schedulePurchaseRecovery() {
     if (_retryTimer?.isActive ?? false) return;
     if (_pendingPurchases.isEmpty) return;
-    _retryTimer = AccountOperations.outsideLease(() => Timer(_retryDelay, () async {
-      _retryTimer = null;
-      if (_processingRecovery) return;
-      _processingRecovery = true;
-      try {
-        final accountId = await _verifiedAccountId();
-        if (accountId == null) return;
-        final eligible = _pendingPurchases.entries
-            .where(
-              (entry) =>
-                  _pendingAccounts[entry.key] == accountId &&
-                  (_failures[entry.key] ?? 0) < _maxAttempts,
-            )
-            .map((entry) => entry.value)
-            .toList();
-        if (eligible.isNotEmpty) {
-          await _processPurchaseUpdates(eligible);
+    _retryTimer = AccountOperations.outsideLease(
+      () => Timer(_retryDelay, () async {
+        _retryTimer = null;
+        if (_processingRecovery) return;
+        _processingRecovery = true;
+        try {
+          final accountId = await _verifiedAccountId();
+          if (accountId == null) return;
+          final eligible = _pendingPurchases.entries
+              .where(
+                (entry) =>
+                    _pendingAccounts[entry.key] == accountId &&
+                    (_failures[entry.key] ?? 0) < _maxAttempts,
+              )
+              .map((entry) => entry.value)
+              .toList();
+          if (eligible.isNotEmpty) {
+            await _processPurchaseUpdates(eligible);
+          }
+        } catch (e) {
+          debugPrint('Purchase retry deferred during account change: $e');
+        } finally {
+          _processingRecovery = false;
         }
-      } catch (e) {
-        debugPrint('Purchase retry deferred during account change: $e');
-      } finally {
-        _processingRecovery = false;
-      }
-    }));
+      }),
+    );
   }
 
   /// Retry eligible in-memory transactions after the user signs back in.
@@ -326,35 +339,39 @@ class BillingService {
 
   static Future<void> _queryStoreProducts() {
     return AccountOperations.run(() async {
-    final ids = <String>{
-      _monthlyProductId,
-      _annualProductId,
-      _lifetimeProductId,
-    };
-    final response = await _iap.queryProductDetails(ids);
+      final ids = <String>{
+        _monthlyProductId,
+        _annualProductId,
+        _lifetimeProductId,
+      };
+      final response = await _iap.queryProductDetails(ids);
 
-    if (response.error != null) {
-      debugPrint('Billing product query error: ${response.error}');
-    }
-
-    if (response.notFoundIDs.isNotEmpty) {
-      _statusController.add('Store products not found: ${response.notFoundIDs.join(", ")}');
-    }
-    for (final product in response.productDetails) {
-      final plan = _planForProductId(product.id);
-      if (plan != null) {
-        _productDetailsByPlan[plan] = product;
-        _priceCache[plan] = product.price;
+      if (response.error != null) {
+        debugPrint('Billing product query error: ${response.error}');
       }
-    }
-      });
+
+      if (response.notFoundIDs.isNotEmpty) {
+        _statusController.add(
+          'Store products not found: ${response.notFoundIDs.join(", ")}',
+        );
+      }
+      for (final product in response.productDetails) {
+        final plan = _planForProductId(product.id);
+        if (plan != null) {
+          _productDetailsByPlan[plan] = product;
+          _priceCache[plan] = product.price;
+        }
+      }
+    });
   }
 
   static Future<void> pauseForAccountChange() async {
     _retryTimer?.cancel();
     _retryTimer = null;
     final restore = _restoreCompleter;
-    if (restore != null && !restore.isCompleted) { restore.complete(false); }
+    if (restore != null && !restore.isCompleted) {
+      restore.complete(false);
+    }
     await _purchaseSub?.cancel();
     _purchaseSub = null;
     _initialized = false;
@@ -364,150 +381,159 @@ class BillingService {
 
   static Future<void> init() {
     return AccountOperations.run(() async {
-    if (_initialized) return;
+      if (_initialized) return;
 
-    // Listen before checking store availability to avoid missing events.
-    _purchaseSub ??= AccountOperations.outsideLease(() => _iap.purchaseStream.listen(
-      (purchases) {
-        unawaited(_processPurchaseUpdates(purchases).catchError((Object e) {
-          debugPrint('Purchase handling deferred during account change: $e');
-        }));
-      },
-      onDone: () {
-        _purchaseSub = null;
-        _initialized = false;
-      },
-      onError: (Object e) => debugPrint('Billing purchase stream error: $e'),
-    ));
-    final available = await _iap.isAvailable();
-
-    if (!available) {
-      debugPrint(
-        'Billing store temporarily unavailable. '
-        'Initialization will be retried.',
+      // Listen before checking store availability to avoid missing events.
+      _purchaseSub ??= AccountOperations.outsideLease(
+        () => _iap.purchaseStream.listen(
+          (purchases) {
+            unawaited(
+              _processPurchaseUpdates(purchases).catchError((Object e) {
+                debugPrint(
+                  'Purchase handling deferred during account change: $e',
+                );
+              }),
+            );
+          },
+          onDone: () {
+            _purchaseSub = null;
+            _initialized = false;
+          },
+          onError: (Object e) =>
+              debugPrint('Billing purchase stream error: $e'),
+        ),
       );
-      return;
-    }
+      final available = await _iap.isAvailable();
 
-    if (Platform.isAndroid || Platform.isIOS) {
-      await _queryStoreProducts();
-    }
+      if (!available) {
+        debugPrint(
+          'Billing store temporarily unavailable. '
+          'Initialization will be retried.',
+        );
+        return;
+      }
 
-    _initialized = true;
-      });
+      if (Platform.isAndroid || Platform.isIOS) {
+        await _queryStoreProducts();
+      }
+
+      _initialized = true;
+    });
   }
 
   /// Returns a localized price string suitable for UI (e.g. "$4.99").
   /// Falls back to cached values if platform data isn't available.
   static Future<String?> getPrice(String planId, {String? locale}) {
     return AccountOperations.run(() async {
-    if (!_initialized) await init();
+      if (!_initialized) await init();
 
-    // If we already have a cached localized string, return it.
-    final cached = _priceCache[planId];
-    if (cached != null && cached.isNotEmpty) return cached;
+      // If we already have a cached localized string, return it.
+      final cached = _priceCache[planId];
+      if (cached != null && cached.isNotEmpty) return cached;
 
-    // Fallback: generate a formatted price using NumberFormat for the
-    // current locale. We'll use a simple mapping of base amounts here.
-    final baseAmounts = <String, double>{
-      'Monthly': 4.99,
-      'Annual': 29.99,
-      'Lifetime': 49.99,
-    };
-    final amount = baseAmounts[planId];
-    if (amount == null) return null;
+      // Fallback: generate a formatted price using NumberFormat for the
+      // current locale. We'll use a simple mapping of base amounts here.
+      final baseAmounts = <String, double>{
+        'Monthly': 4.99,
+        'Annual': 29.99,
+        'Lifetime': 49.99,
+      };
+      final amount = baseAmounts[planId];
+      if (amount == null) return null;
 
-    try {
-      final fmt = NumberFormat.simpleCurrency(locale: locale);
-      return fmt.format(amount);
-    } catch (_) {
-      // If locale formatting fails, fall back to en_US style
-      return NumberFormat.simpleCurrency(locale: 'en_US').format(amount);
-    }
-      });
+      try {
+        final fmt = NumberFormat.simpleCurrency(locale: locale);
+        return fmt.format(amount);
+      } catch (_) {
+        // If locale formatting fails, fall back to en_US style
+        return NumberFormat.simpleCurrency(locale: 'en_US').format(amount);
+      }
+    });
   }
 
   /// Initiate a store purchase. Premium is granted only by AWS.
   static Future<bool> buy(String planId) {
     return AccountOperations.run(() async {
-    if (await _verifiedAccountId() == null) return false;
-    if (!_initialized) await init();
+      if (await _verifiedAccountId() == null) return false;
+      if (!_initialized) await init();
 
-    final available = await _iap.isAvailable();
-    final product = _productDetailsByPlan[planId];
+      final available = await _iap.isAvailable();
+      final product = _productDetailsByPlan[planId];
 
-    // Paid plans must come from a real store product.
-    if (!available || product == null) {
-      return false;
-    }
+      // Paid plans must come from a real store product.
+      if (!available || product == null) {
+        return false;
+      }
 
-    final accountId = await _verifiedAccountId();
-    if (accountId == null) return false;
-    final owner = _purchaseAccountsByProduct[product.id];
-    if (owner != null && owner != accountId) {
-      throw StateError('An unfinished purchase belongs to another account.');
-    }
-    _purchaseAccountsByProduct[product.id] = accountId;
-    final purchaseParam = PurchaseParam(
-      productDetails: product,
-      applicationUserName: accountId,
-    );
-    // Subscriptions are purchased through buyNonConsumable in this plugin API.
-    try {
-      final started = await _iap.buyNonConsumable(purchaseParam: purchaseParam);
-      if (!started) _purchaseAccountsByProduct.remove(product.id);
-      return started;
-    } catch (_) {
-      _purchaseAccountsByProduct.remove(product.id);
-      rethrow;
-    }
-      });
+      final accountId = await _verifiedAccountId();
+      if (accountId == null) return false;
+      final owner = _purchaseAccountsByProduct[product.id];
+      if (owner != null && owner != accountId) {
+        throw StateError('An unfinished purchase belongs to another account.');
+      }
+      _purchaseAccountsByProduct[product.id] = accountId;
+      final purchaseParam = PurchaseParam(
+        productDetails: product,
+        applicationUserName: accountId,
+      );
+      // Subscriptions are purchased through buyNonConsumable in this plugin API.
+      try {
+        final started = await _iap.buyNonConsumable(
+          purchaseParam: purchaseParam,
+        );
+        if (!started) _purchaseAccountsByProduct.remove(product.id);
+        return started;
+      } catch (_) {
+        _purchaseAccountsByProduct.remove(product.id);
+        rethrow;
+      }
+    });
   }
 
   /// Ask the store to redeliver purchases for server verification.
   static Future<bool> restore() {
     return AccountOperations.run(() async {
-    if (await _verifiedAccountId() == null) return false;
-    if (!_initialized) await init();
+      if (await _verifiedAccountId() == null) return false;
+      if (!_initialized) await init();
 
-    if (!await _iap.isAvailable()) return false;
-    // An explicit restore gets a fresh retry budget for this account.
-    final accountId = await _verifiedAccountId();
-    if (accountId == null) return false;
-    final existingRestore = _restoreCompleter;
-    if (existingRestore != null) return existingRestore.future;
-    for (final entry in _pendingAccounts.entries) {
-      if (entry.value == accountId) {
-        _failures.remove(entry.key);
-        _retryAfter.remove(entry.key);
+      if (!await _iap.isAvailable()) return false;
+      // An explicit restore gets a fresh retry budget for this account.
+      final accountId = await _verifiedAccountId();
+      if (accountId == null) return false;
+      final existingRestore = _restoreCompleter;
+      if (existingRestore != null) return existingRestore.future;
+      for (final entry in _pendingAccounts.entries) {
+        if (entry.value == accountId) {
+          _failures.remove(entry.key);
+          _retryAfter.remove(entry.key);
+        }
       }
-    }
-    final completer = Completer<bool>();
-    _restoreCompleter = completer;
-    try {
-      await _iap.restorePurchases().timeout(const Duration(seconds: 20));
+      final completer = Completer<bool>();
+      _restoreCompleter = completer;
+      try {
+        await _iap.restorePurchases().timeout(const Duration(seconds: 20));
 
-      return await completer.future.timeout(
-        const Duration(seconds: 30),
-        onTimeout: () {
-          if (!completer.isCompleted) completer.complete(false);
-          debugPrint(
-            'Purchase restore timed out while waiting '
-            'for server verification.',
-          );
-          return false;
-        },
-      );
-    } catch (e) {
-      if (!completer.isCompleted) completer.complete(false);
-      debugPrint('Billing restore failed: $e');
-      return false;
-    } finally {
-      if (identical(_restoreCompleter, completer)) {
-        _restoreCompleter = null;
+        return await completer.future.timeout(
+          const Duration(seconds: 30),
+          onTimeout: () {
+            if (!completer.isCompleted) completer.complete(false);
+            debugPrint(
+              'Purchase restore timed out while waiting '
+              'for server verification.',
+            );
+            return false;
+          },
+        );
+      } catch (e) {
+        if (!completer.isCompleted) completer.complete(false);
+        debugPrint('Billing restore failed: $e');
+        return false;
+      } finally {
+        if (identical(_restoreCompleter, completer)) {
+          _restoreCompleter = null;
+        }
       }
-    }
-      });
+    });
   }
 
   // Promo / Trial handling
@@ -516,21 +542,21 @@ class BillingService {
   /// Returns a map with result info: {applied: bool, message: String}
   static Future<Map<String, dynamic>> applyPromoCode(String code) {
     return AccountOperations.run(() async {
-    if (await _verifiedAccountId() == null) {
+      if (await _verifiedAccountId() == null) {
+        return {
+          'applied': false,
+          'message': 'Sign in to your account before applying a promotion.',
+        };
+      }
+      // Promo eligibility and trial activation must be validated by the
+      // authenticated backend. Never grant Premium from a hard-coded code.
       return {
         'applied': false,
-        'message': 'Sign in to your account before applying a promotion.',
+        'message':
+            'Promo activation is unavailable until server verification '
+            'is configured.',
       };
-    }
-    // Promo eligibility and trial activation must be validated by the
-    // authenticated backend. Never grant Premium from a hard-coded code.
-    return {
-      'applied': false,
-      'message':
-          'Promo activation is unavailable until server verification '
-          'is configured.',
-    };
-      });
+    });
   }
 
   /// Trial access must come from a verified store entitlement.

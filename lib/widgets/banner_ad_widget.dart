@@ -5,25 +5,30 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../services/database_service.dart';
+import '../services/report_ads.dart';
 
 const adTestingEnabled =
     kDebugMode && bool.fromEnvironment('CASHSENSE_AD_TESTING');
 
-const useAndroidAdMobTestUnits = kDebugMode &&
+const useAndroidAdMobTestUnits =
+    kDebugMode &&
     adTestingEnabled &&
     bool.fromEnvironment('CASHSENSE_ANDROID_ADMOB_UNITS');
 
-const useIosAdMobTestUnits = kDebugMode &&
+const useIosAdMobTestUnits =
+    kDebugMode &&
     adTestingEnabled &&
     bool.fromEnvironment('CASHSENSE_IOS_ADMOB_UNITS');
 
 String? get _bannerAdUnitId => switch (defaultTargetPlatform) {
-  TargetPlatform.android => ((kReleaseMode && !adTestingEnabled) || useAndroidAdMobTestUnits)
-      ? 'ca-app-pub-3193820644001678/1636980832'
-      : 'ca-app-pub-3940256099942544/9214589741',
-  TargetPlatform.iOS => (kReleaseMode && !adTestingEnabled) || useIosAdMobTestUnits
-      ? 'ca-app-pub-3193820644001678/9448428184'
-      : 'ca-app-pub-3940256099942544/2435281174',
+  TargetPlatform.android =>
+    kReleaseMode
+        ? 'ca-app-pub-3193820644001678/1636980832'
+        : 'ca-app-pub-3940256099942544/9214589741',
+  TargetPlatform.iOS =>
+    kReleaseMode
+        ? 'ca-app-pub-3193820644001678/9448428184'
+        : 'ca-app-pub-3940256099942544/2435281174',
   _ => null,
 };
 
@@ -39,17 +44,19 @@ class BannerAdWidget extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    return ValueListenableBuilder<String>(
-      valueListenable: DatabaseService.subscriptionVersion,
-      builder: (context, plan, child) {
-        if (plan != 'Free') return const SizedBox.shrink();
+    return ValueListenableBuilder<bool>(
+      valueListenable: DatabaseService.adEligibility,
+      builder: (context, allowed, child) {
+        if (!allowed || !DatabaseService.adsAllowed) {
+          return const SizedBox.shrink();
+        }
 
         final safePadding = MediaQuery.paddingOf(context);
         final orientation = MediaQuery.orientationOf(context);
         return LayoutBuilder(
           builder: (context, constraints) {
-            final width =
-                (constraints.maxWidth - safePadding.horizontal - 32).floor();
+            final width = (constraints.maxWidth - safePadding.horizontal - 32)
+                .floor();
             if (width <= 0) return const SizedBox.shrink();
 
             return _AdaptiveBanner(
@@ -92,11 +99,19 @@ class _AdaptiveBannerState extends State<_AdaptiveBanner> {
 
   Future<void> _load() async {
     try {
-      final size = _size ??
+      if (!await ReportAds.canRequestBanner()) {
+        if (mounted && DatabaseService.adsAllowed) {
+          _handleFailure('Ad consent not confirmed');
+        }
+        return;
+      }
+      if (!mounted || !DatabaseService.adsAllowed) return;
+      final size =
+          _size ??
           await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
             widget.width,
           );
-      if (!mounted || DatabaseService.subscriptionVersion.value != 'Free') {
+      if (!mounted || !DatabaseService.adsAllowed) {
         return;
       }
       if (size == null) {
@@ -110,7 +125,11 @@ class _AdaptiveBannerState extends State<_AdaptiveBanner> {
         request: const AdRequest(),
         listener: BannerAdListener(
           onAdLoaded: (ad) {
-            if (!mounted || !identical(_ad, ad)) return;
+            if (!mounted ||
+                !identical(_ad, ad) ||
+                !DatabaseService.adsAllowed) {
+              return;
+            }
             _log('loaded');
             setState(() => _loaded = true);
           },
@@ -147,7 +166,9 @@ class _AdaptiveBannerState extends State<_AdaptiveBanner> {
   }
 
   void _log(String message) {
-    if (kDebugMode || adTestingEnabled) debugPrint('CashSense banner ${widget.adUnitId}: $message');
+    if (kDebugMode || adTestingEnabled) {
+      debugPrint('CashSense banner ${widget.adUnitId}: $message');
+    }
   }
 
   void _disposeAfterFrame(BannerAd ad) {

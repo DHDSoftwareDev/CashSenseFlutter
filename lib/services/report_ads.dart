@@ -1,3 +1,4 @@
+import 'secure_authorization_service.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -7,12 +8,13 @@ import 'database_service.dart';
 
 class ReportAds {
   static bool get available =>
+      !kReleaseMode &&
+      SecureAuthorizationService.instance.canUseTestingTools &&
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  static bool get eligible =>
-      available && DatabaseService.subscriptionVersion.value == 'Free';
+  static bool get eligible => available && DatabaseService.adsAllowed;
 
   static Future<void>? _consent;
   static DateTime? _lastFullscreen;
@@ -21,17 +23,10 @@ class ReportAds {
 
   static final privacyOptionsRequired = ValueNotifier<bool>(false);
 
-  static String _unit({
-    required String android,
-    required String ios,
-    required String androidDemo,
-    required String iosDemo,
-  }) {
+  static String _unit({required String androidDemo, required String iosDemo}) {
     final isAndroid = defaultTargetPlatform == TargetPlatform.android;
-    final publisher = kReleaseMode ? '3193820644001678' : '3940256099942544';
-    final unit = kReleaseMode
-        ? (isAndroid ? android : ios)
-        : (isAndroid ? androidDemo : iosDemo);
+    const publisher = '3940256099942544';
+    final unit = isAndroid ? androidDemo : iosDemo;
     return 'ca-app-pub-$publisher/$unit';
   }
 
@@ -43,18 +38,37 @@ class ReportAds {
     return eligible && await ConsentInformation.instance.canRequestAds();
   }
 
+  static Future<bool> canRequestBanner() async {
+    if (!DatabaseService.adsAllowed || kIsWeb) return false;
+    if (!kReleaseMode) return true;
+    try {
+      await (_consent ??= _updateConsent()).timeout(
+        const Duration(seconds: 20),
+      );
+      return DatabaseService.adsAllowed &&
+          await ConsentInformation.instance.canRequestAds();
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> _updateConsent() async {
     final completed = Completer<void>();
+    void finish() {
+      if (!completed.isCompleted) completed.complete();
+    }
+
     ConsentInformation.instance.requestConsentInfoUpdate(
       ConsentRequestParameters(),
       () => ConsentForm.loadAndShowConsentFormIfRequired((_) {
-        completed.complete();
+        finish();
       }),
-      (_) => completed.complete(),
+      (_) => finish(),
     );
     await completed.future;
     privacyOptionsRequired.value =
-        await ConsentInformation.instance.getPrivacyOptionsRequirementStatus() ==
+        await ConsentInformation.instance
+            .getPrivacyOptionsRequirementStatus() ==
         PrivacyOptionsRequirementStatus.required;
   }
 
@@ -69,7 +83,9 @@ class ReportAds {
   }
 
   static bool get shouldPreloadInterstitial =>
-      eligible && !_showing && _interstitialCooldownElapsed &&
+      eligible &&
+      !_showing &&
+      _interstitialCooldownElapsed &&
       _completedReviews >= 2;
 
   static void recordCompletedReview() {
@@ -80,12 +96,7 @@ class ReportAds {
     if (!shouldPreloadInterstitial || !await canRequest()) return null;
     final result = Completer<InterstitialAd?>();
     await InterstitialAd.load(
-      adUnitId: _unit(
-        android: '1329635673',
-        ios: '3834003377',
-        androidDemo: '1033173712',
-        iosDemo: '4411468910',
-      ),
+      adUnitId: _unit(androidDemo: '1033173712', iosDemo: '4411468910'),
       request: const AdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: result.complete,
@@ -96,7 +107,10 @@ class ReportAds {
   }
 
   static Future<void> showInterstitial(InterstitialAd ad) async {
-    if (!eligible || _showing || !_interstitialCooldownElapsed ||
+    if (kReleaseMode ||
+        !eligible ||
+        _showing ||
+        !_interstitialCooldownElapsed ||
         _completedReviews < 3) {
       await ad.dispose();
       return;
@@ -130,12 +144,7 @@ class ReportAds {
 
     final loaded = Completer<RewardedAd?>();
     await RewardedAd.load(
-      adUnitId: _unit(
-        android: '3955799015',
-        ios: '1739544263',
-        androidDemo: '5224354917',
-        iosDemo: '1712485313',
-      ),
+      adUnitId: _unit(androidDemo: '5224354917', iosDemo: '1712485313'),
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
         onAdLoaded: loaded.complete,

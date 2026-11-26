@@ -304,9 +304,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       controller: _amountController,
       onTapOutside: (_) => FocusScope.of(context).unfocus(),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
       decoration: InputDecoration(
         labelText: 'Amount',
         prefixIcon: Padding(
@@ -363,7 +363,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
       ),
       validator: (value) {
         if (value == null || value.isEmpty) return 'Please enter an amount';
@@ -390,10 +393,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outlineVariant
-              .withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: ListTile(
@@ -445,7 +447,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               final lower = rawCatId.toLowerCase();
               if (lower != 'null' && rawCatId.isNotEmpty) catId = rawCatId;
             }
-            final hasValidCategory = catId != null &&
+            final hasValidCategory =
+                catId != null &&
                 DatabaseService.getAllCategories().any((c) => c.id == catId);
 
             setState(() {
@@ -493,10 +496,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context)
-              .colorScheme
-              .outlineVariant
-              .withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: ListTile(
@@ -533,8 +535,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           FocusScope.of(context).unfocus();
           final allCategories = DatabaseService.getAllCategories();
           final filtered = _transactionType == TransactionScreenType.expense
-              ? allCategories.where((c) => c.type == CategoryType.expense).toList()
-              : allCategories.where((c) => c.type == CategoryType.income).toList();
+              ? allCategories
+                    .where((c) => c.type == CategoryType.expense)
+                    .toList()
+              : allCategories
+                    .where((c) => c.type == CategoryType.income)
+                    .toList();
 
           final selected = await Navigator.of(context).push<String>(
             MaterialPageRoute(
@@ -564,7 +570,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: ListTile(
@@ -597,11 +605,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           icon: Icon(Icons.add),
                           onPressed: () async {
                             final plan =
-                                DatabaseService.getSetting<String>(
-                                  'subscriptionPlan',
-                                  'Free',
-                                ) ??
-                                'Free';
+                                DatabaseService.subscriptionVersion.value;
                             final accounts = DatabaseService.getAllAccounts();
                             if (plan == 'Free' && accounts.length >= 3) {
                               await showDialog(
@@ -636,7 +640,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             final res = await Navigator.of(ctx2).push<Account>(
                               MaterialPageRoute(
                                 fullscreenDialog: true,
-                                builder: (_) => const _TransactionAddAccountPage(),
+                                builder: (_) =>
+                                    const _TransactionAddAccountPage(),
                               ),
                             );
                             if (res != null) {
@@ -688,7 +693,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: ListTile(
@@ -721,11 +728,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           icon: Icon(Icons.add),
                           onPressed: () async {
                             final plan =
-                                DatabaseService.getSetting<String>(
-                                  'subscriptionPlan',
-                                  'Free',
-                                ) ??
-                                'Free';
+                                DatabaseService.subscriptionVersion.value;
                             final accounts = DatabaseService.getAllAccounts();
                             if (plan == 'Free' && accounts.length >= 3) {
                               await showDialog(
@@ -760,7 +763,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             final res = await Navigator.of(ctx2).push<Account>(
                               MaterialPageRoute(
                                 fullscreenDialog: true,
-                                builder: (_) => const _TransactionAddAccountPage(),
+                                builder: (_) =>
+                                    const _TransactionAddAccountPage(),
                               ),
                             );
                             if (res != null) {
@@ -813,7 +817,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: ListTile(
@@ -846,11 +852,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           icon: Icon(Icons.add),
                           onPressed: () async {
                             final plan =
-                                DatabaseService.getSetting<String>(
-                                  'subscriptionPlan',
-                                  'Free',
-                                ) ??
-                                'Free';
+                                DatabaseService.subscriptionVersion.value;
                             final accounts = DatabaseService.getAllAccounts();
                             if (plan == 'Free' && accounts.length >= 3) {
                               await showDialog(
@@ -885,7 +887,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             final res = await Navigator.of(ctx2).push<Account>(
                               MaterialPageRoute(
                                 fullscreenDialog: true,
-                                builder: (_) => const _TransactionAddAccountPage(),
+                                builder: (_) =>
+                                    const _TransactionAddAccountPage(),
                               ),
                             );
                             if (res != null) {
@@ -936,7 +939,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: ListTile(
@@ -987,7 +992,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
       ),
       minLines: 2,
       maxLines: 3,
@@ -1001,7 +1009,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: SwitchListTile.adaptive(
@@ -1023,7 +1033,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.22),
+          color: Theme.of(
+            context,
+          ).colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: SwitchListTile.adaptive(
@@ -1086,656 +1098,372 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   Future<void> _saveTransaction() {
     return AccountOperations.bind(_accountGeneration, () async {
-    if (_isSaving) return;
-    FocusScope.of(context).unfocus();
-    // Subscription gating: limit free users to 50 transactions per account
-    final isSubscriber = DatabaseService.subscriptionVersion.value != 'Free';
-    String? accountId;
-    if (_transactionType == TransactionScreenType.transfer) {
-      accountId = _fromAccountId;
-    } else {
-      accountId = _selectedAccountId;
-    }
-    if (accountId != null &&
-        !isSubscriber &&
-        widget.existingTransaction == null) {
-      final txCount = DatabaseService.getAllTransactions()
-          .where((tx) => tx.accountId == accountId)
-          .length;
-      if (txCount >= 50) {
-        await showDialog(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Transaction Limit Reached'),
-            content: const Text(
-              'Free users can add up to 50 transactions per account. Subscribe for unlimited transactions.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
-        return;
+      if (_isSaving) return;
+      FocusScope.of(context).unfocus();
+      // Subscription gating: limit free users to 50 transactions per account
+      final isSubscriber = DatabaseService.subscriptionVersion.value != 'Free';
+      String? accountId;
+      if (_transactionType == TransactionScreenType.transfer) {
+        accountId = _fromAccountId;
+      } else {
+        accountId = _selectedAccountId;
       }
-    }
-    if (!_formKey.currentState!.validate()) return;
+      if (accountId != null &&
+          !isSubscriber &&
+          widget.existingTransaction == null) {
+        final txCount = DatabaseService.getAllTransactions()
+            .where((tx) => tx.accountId == accountId)
+            .length;
+        if (txCount >= 50) {
+          await showDialog(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Transaction Limit Reached'),
+              content: const Text(
+                'Free users can add up to 50 transactions per account. Subscribe for unlimited transactions.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+      }
+      if (!_formKey.currentState!.validate()) return;
 
-    final amount = double.tryParse(_amountController.text);
-    if (amount == null || amount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Please enter a valid amount'),
-          backgroundColor: Colors.blueGrey[400],
-        ),
-      );
-      return;
-    }
-
-    // A primary category is only needed when splits do not fully categorize
-    // the transaction.
-    if ((_transactionType == TransactionScreenType.expense ||
-            _transactionType == TransactionScreenType.income) &&
-        (_selectedCategoryId == null || _selectedCategoryId!.trim().isEmpty) &&
-        !_useSplits) {
-      if (mounted) {
+      final amount = double.tryParse(_amountController.text);
+      if (amount == null || amount <= 0) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Please select a category'),
+            content: Text('Please enter a valid amount'),
             backgroundColor: Colors.blueGrey[400],
           ),
         );
+        return;
       }
-      return;
-    }
 
-    // If splits are defined, ensure they sum to the transaction amount
-    if (_useSplits) {
-      if (_splits.isEmpty) {
+      // A primary category is only needed when splits do not fully categorize
+      // the transaction.
+      if ((_transactionType == TransactionScreenType.expense ||
+              _transactionType == TransactionScreenType.income) &&
+          (_selectedCategoryId == null ||
+              _selectedCategoryId!.trim().isEmpty) &&
+          !_useSplits) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Add at least one category split'),
-              backgroundColor: Colors.red[700],
+              content: Text('Please select a category'),
+              backgroundColor: Colors.blueGrey[400],
             ),
           );
         }
         return;
       }
-      if (!validateSplitCategories(_splits)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Select a category and enter an amount for every split',
-              ),
-              backgroundColor: Colors.red[700],
-            ),
-          );
-        }
-        return;
-      }
-      if (!validateSplitsEqualAmount(_splits, amount)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Split amounts must sum to the transaction amount'),
-              backgroundColor: Colors.red[700],
-            ),
-          );
-        }
-        return;
-      }
-    }
 
-    setState(() => _isSaving = true);
-    try {
-      final sanitizedInputNote = _sanitizeInternalNoteTokens(
-        _notesController.text,
-      );
-      final notes = sanitizedInputNote.isEmpty ? null : sanitizedInputNote;
-      final isEditing = widget.existingTransaction != null;
-      bool transferEditPrompted = false;
-
-      if (_transactionType == TransactionScreenType.expense ||
-          _transactionType == TransactionScreenType.income) {
-        // Always use the selected payee/payer ID for saving, regardless of extra info in the title/description
-        String desc = 'Transaction';
-        String? payeeId;
-        String? payerId;
-        if (_selectedPayeeId != null) {
-          // Find the payee/payer name for display, but keep the ID for saving
-          final p = _payees.firstWhere(
-            (p) => p['id'] == _selectedPayeeId,
-            orElse: () => <String, dynamic>{},
-          );
-          if (p.containsKey('name')) desc = p['name'] as String;
-        } else if (_selectedCategoryId != null) {
-          final cat = DatabaseService.getCategoryById(_selectedCategoryId!);
-          if (cat != null) desc = cat.name;
-        }
-
-        // The account is stored separately in accountId. Keep note limited to
-        // what the user entered; embedding the account name here causes edited
-        // notes to render as account metadata on transaction cards.
-        String? finalNote = notes;
-
-        if (_transactionType == TransactionScreenType.expense) {
-          payeeId = _selectedPayeeId;
-          payerId = null;
-        } else if (_transactionType == TransactionScreenType.income) {
-          payeeId = null;
-          payerId = _selectedPayeeId;
-        }
-
-        final lookupsState = context.read<LookupsState>();
-        final selectedCategory = _selectedCategoryId == null
-            ? null
-            : lookupsState.categoriesById[_selectedCategoryId!];
-        final selectedPayee = payeeId == null
-            ? null
-            : lookupsState.payeesById[payeeId];
-        final selectedPayer = payerId == null
-            ? null
-            : lookupsState.payersById[payerId];
-
-        final selectedCategoryName =
-            selectedCategory?.name ??
-            (_selectedCategoryId == null
-                ? null
-                : DatabaseService.getCategoryById(_selectedCategoryId!)?.name);
-        final selectedPayeeName =
-            selectedPayee?.name ??
-            ((payeeId != null && desc.isNotEmpty) ? desc : null);
-        final selectedPayerName =
-            selectedPayer?.name ??
-            ((payerId != null && desc.isNotEmpty) ? desc : null);
-
-        if (isEditing) {
-          final orig = widget.existingTransaction!;
-          final sameTransactionKind =
-              _initialTransactionType == null ||
-              _initialTransactionType == _transactionType;
-          final preserveOriginalPayee =
-              sameTransactionKind && !_didUserSelectPayee;
-          final effectivePayeeId = preserveOriginalPayee
-              ? orig.payeeId
-              : payeeId;
-          final effectivePayeeName = preserveOriginalPayee
-              ? orig.payeeName
-              : selectedPayeeName;
-          final effectivePayerId = preserveOriginalPayee
-              ? orig.payerId
-              : payerId;
-          final effectivePayerName = preserveOriginalPayee
-              ? orig.payerName
-              : selectedPayerName;
-          final shouldHideFromCalendar = _shouldHideFromDashboard(
-            existing: orig,
-          );
-          if (!_didUserEditNotes) {
-            finalNote = orig.note;
-          }
-          finalNote = _applyHideFromCalendarMarker(
-            finalNote,
-            shouldHideFromCalendar,
-          );
-          // If this transaction is linked to a bill (billId set), it was created
-          // by the pay-bill flow and its description contains the human-readable
-          // "Payment for {bill name} (MM/dd/yyyy)" text. Keep that description
-          // stable when editing amount/category/account so payment names are not
-          // rewritten to generic values.
-          final preserveBillPaymentDescription =
-              orig.billId != null && orig.billId!.isNotEmpty;
-          final newDescription =
-              (widget.preserveDescriptionAndDate ||
-                  preserveBillPaymentDescription)
-              ? orig.description
-              : desc;
-          final newDate = widget.preserveDescriptionAndDate
-              ? orig.date
-              : _transactionDate;
-          final updated = orig.copyWith(
-            amount: amount,
-            categoryId: _selectedCategoryId ?? '',
-            type: _transactionType == TransactionScreenType.expense
-                ? TransactionType.expense
-                : TransactionType.income,
-            description: newDescription,
-            date: newDate,
-            updatedAt: DateTime.now(),
-            note: finalNote,
-            cleared: _cleared,
-            accountId: _selectedAccountId,
-            payeeId: effectivePayeeId,
-            payeeName: effectivePayeeName,
-            payerId: effectivePayerId,
-            payerName: effectivePayerName,
-            categoryName: selectedCategoryName,
-            // Explicitly preserve bill linkage for payments so edits keep the
-            // transaction associated with the original bill occurrence.
-            billId: orig.billId,
-            occurrenceDate: orig.occurrenceDate,
-            splitsJson: (_useSplits && _splits.isNotEmpty)
-                ? jsonEncode(_splits)
-                : null,
-            showInReports: _showInReports,
-            hideFromCalendarDashboard: shouldHideFromCalendar,
-          );
-          await DatabaseService.updateTransaction(updated);
-          // If this transaction is linked to a bill, ensure listeners watching
-          // bills (like PayBillScreen) are notified so payment history refreshes.
-          if (orig.billId != null && orig.billId!.isNotEmpty) {
-            try {
-              DatabaseService.billsVersion.value++;
-            } catch (_) {}
-            BillReminderService().refreshAllReminders().catchError((e) {
-              debugPrint('Bill reminder refresh failed after payment edit: $e');
-            });
-          }
-
-          final oldEffect = (orig.type == TransactionType.income)
-              ? orig.amount
-              : -orig.amount;
-          final newEffect = (updated.type == TransactionType.income)
-              ? updated.amount
-              : -updated.amount;
-          final oldAccountId = orig.accountId;
-          final newAccountId = updated.accountId;
-          if (oldAccountId != null && oldAccountId == newAccountId) {
-            final acc = DatabaseService.getAccountById(oldAccountId);
-            if (acc != null) {
-              final updatedAcc = acc.copyWith(
-                balance: acc.balance + (newEffect - oldEffect),
-              );
-              await DatabaseService.updateAccount(updatedAcc);
-            }
-          } else {
-            if (oldAccountId != null) {
-              final oldAcc = DatabaseService.getAccountById(oldAccountId);
-              if (oldAcc != null) {
-                final updatedOldAcc = oldAcc.copyWith(
-                  balance: oldAcc.balance - oldEffect,
-                );
-                await DatabaseService.updateAccount(updatedOldAcc);
-              }
-            }
-            if (newAccountId != null) {
-              final newAcc = DatabaseService.getAccountById(newAccountId);
-              if (newAcc != null) {
-                final updatedNewAcc = newAcc.copyWith(
-                  balance: newAcc.balance + newEffect,
-                );
-                await DatabaseService.updateAccount(updatedNewAcc);
-              }
-            }
-          }
-          DatabaseService.transactionsVersion.value++;
-          DatabaseService.accountsVersion.value++;
-        } else {
-          final shouldHideFromCalendar = _shouldHideFromDashboard();
-          finalNote = _applyHideFromCalendarMarker(
-            finalNote,
-            shouldHideFromCalendar,
-          );
-          final tx = Transaction(
-            amount: amount,
-            categoryId: _selectedCategoryId ?? '',
-            type: _transactionType == TransactionScreenType.expense
-                ? TransactionType.expense
-                : TransactionType.income,
-            description: desc,
-            date: _transactionDate,
-            updatedAt: DateTime.now(),
-            note: _transactionType == TransactionScreenType.transfer
-                ? ((finalNote == null || finalNote.isEmpty)
-                      ? '__transfer_manual__'
-                      : '__transfer_manual__ $finalNote')
-                : finalNote,
-            accountId: _selectedAccountId,
-            cleared: _cleared,
-            payeeId: payeeId, // Always set from selected
-            payeeName: selectedPayeeName,
-            payerId: payerId, // Always set from selected
-            payerName: selectedPayerName,
-            categoryName: selectedCategoryName,
-            billId:
-                widget.prefillTransaction?.billId ??
-                widget.existingTransaction?.billId,
-            occurrenceDate:
-                widget.prefillTransaction?.occurrenceDate ??
-                widget.existingTransaction?.occurrenceDate,
-            paymentFor:
-                widget.prefillTransaction?.paymentFor ??
-                widget.existingTransaction?.paymentFor,
-            splitsJson: (_useSplits && _splits.isNotEmpty)
-                ? jsonEncode(_splits)
-                : null,
-            showInReports: _showInReports,
-            hideFromCalendarDashboard: shouldHideFromCalendar,
-          );
-          await DatabaseService.addTransaction(tx);
-          if (tx.billId != null && tx.billId!.isNotEmpty) {
-            BillReminderService().refreshAllReminders().catchError((e) {
-              debugPrint(
-                'Bill reminder refresh failed after payment create: $e',
-              );
-            });
-          }
-
-          if (_selectedAccountId != null) {
-            final account = DatabaseService.getAccountById(_selectedAccountId!);
-            if (account != null) {
-              final newBalance =
-                  _transactionType == TransactionScreenType.income
-                  ? account.balance + amount
-                  : account.balance - amount;
-              final updatedAccount = account.copyWith(balance: newBalance);
-              await DatabaseService.updateAccount(updatedAccount);
-            }
-          }
-        }
-      } else if (_transactionType == TransactionScreenType.transfer) {
-        if (_fromAccountId == null || _toAccountId == null) {
+      // If splits are defined, ensure they sum to the transaction amount
+      if (_useSplits) {
+        if (_splits.isEmpty) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Please select both accounts for transfer'),
-                backgroundColor: Colors.blueGrey[400],
+                content: Text('Add at least one category split'),
+                backgroundColor: Colors.red[700],
               ),
             );
           }
           return;
         }
-
-        final fromAcc = DatabaseService.getAccountById(_fromAccountId!);
-        final toAcc = DatabaseService.getAccountById(_toAccountId!);
-        final fromName = fromAcc?.name ?? 'From account';
-        final toName = toAcc?.name ?? 'To account';
-        final desc = 'Transfer from $fromName to $toName';
-        final transferCategory =
-            await DatabaseService.getOrCreateTransferCategory();
-        String userNote = notes ?? '';
-        String debitInternalNote = '__transfer_bill__';
-        String creditInternalNote = '__transfer_bill__';
-        if (userNote.isNotEmpty) {
-          debitInternalNote += ' $userNote';
-          creditInternalNote += ' $userNote';
-        }
-        // Always define debit and credit transactions for later use
-        final debit = Transaction(
-          amount: amount,
-          categoryId: transferCategory.id,
-          type: TransactionType.expense,
-          description: desc,
-          date: _transactionDate,
-          updatedAt: DateTime.now(),
-          note: debitInternalNote,
-          accountId: _fromAccountId,
-          cleared: _cleared,
-          showInReports: false,
-          categoryName: transferCategory.name,
-          hideFromCalendarDashboard: true,
-        );
-        final credit = Transaction(
-          amount: amount,
-          categoryId: transferCategory.id,
-          type: TransactionType.income,
-          description: desc,
-          date: _transactionDate,
-          updatedAt: DateTime.now(),
-          note: creditInternalNote,
-          accountId: _toAccountId,
-          cleared: _cleared,
-          showInReports: false,
-          categoryName: transferCategory.name,
-          hideFromCalendarDashboard: true,
-        );
-        // If editing, prompt user if date or note changed
-        if (isEditing) {
-          final orig = widget.existingTransaction!;
-          String? extractPairId(String? note) {
-            if (note == null || note.isEmpty) return null;
-            final m = RegExp(
-              r'pair:([A-Za-z0-9\-]+)',
-              caseSensitive: false,
-            ).firstMatch(note);
-            final id = m?.group(1);
-            if (id == null || id.isEmpty) return null;
-            return id;
-          }
-
-          String buildTransferNote({
-            required String? linkedId,
-            required String userText,
-          }) {
-            var result = '__transfer_bill__';
-            if (linkedId != null && linkedId.isNotEmpty) {
-              result += ' pair:$linkedId';
-            }
-            if (userText.isNotEmpty) {
-              result += ' $userText';
-            }
-            return result;
-          }
-
-          bool sameCalendarDay(DateTime a, DateTime b) {
-            return a.year == b.year && a.month == b.month && a.day == b.day;
-          }
-
-          final dateChanged = orig.date != _transactionDate;
-          final amountChanged = orig.amount != amount;
-          final clearedChanged = (orig.cleared ?? false) != _cleared;
-          String origNote = orig.note ?? '';
-          // Remove internal transfer marker and any pair tokens when comparing notes
-          String cleanedOrigNote = origNote
-              .replaceAll('__transfer_bill__', '')
-              .replaceAll(RegExp(r'pair:[A-Za-z0-9\-]+'), '')
-              .trim();
-          String cleanedNewNote = userNote
-              .replaceAll(RegExp(r'pair:[A-Za-z0-9\-]+'), '')
-              .trim();
-          final noteChanged = cleanedOrigNote != cleanedNewNote;
-
-          // Find the paired transaction (other side of the transfer)
-          final allTxs = DatabaseService.getAllTransactions();
-          Transaction? pair;
-
-          final explicitPairId = extractPairId(orig.note);
-          if (explicitPairId != null) {
-            try {
-              pair = allTxs.firstWhere((t) => t.id == explicitPairId);
-            } catch (_) {
-              pair = null;
-            }
-          }
-
-          if (pair == null) {
-            try {
-              pair = allTxs.firstWhere(
-                (t) =>
-                    t.id != orig.id &&
-                    t.note != null &&
-                    (t.note!.contains(orig.id) ||
-                        (orig.note != null && orig.note!.contains(t.id))),
-              );
-            } catch (_) {
-              pair = null;
-            }
-          }
-
-          if (pair == null) {
-            final candidates = allTxs.where(
-              (t) =>
-                  t.id != orig.id &&
-                  t.amount == orig.amount &&
-                  sameCalendarDay(t.date, orig.date) &&
-                  t.categoryId == orig.categoryId &&
-                  t.accountId != orig.accountId,
+        if (!validateSplitCategories(_splits)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Select a category and enter an amount for every split',
+                ),
+                backgroundColor: Colors.red[700],
+              ),
             );
-            pair = candidates.isNotEmpty ? candidates.first : null;
+          }
+          return;
+        }
+        if (!validateSplitsEqualAmount(_splits, amount)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Split amounts must sum to the transaction amount',
+                ),
+                backgroundColor: Colors.red[700],
+              ),
+            );
+          }
+          return;
+        }
+      }
+
+      setState(() => _isSaving = true);
+      try {
+        final sanitizedInputNote = _sanitizeInternalNoteTokens(
+          _notesController.text,
+        );
+        final notes = sanitizedInputNote.isEmpty ? null : sanitizedInputNote;
+        final isEditing = widget.existingTransaction != null;
+        bool transferEditPrompted = false;
+
+        if (_transactionType == TransactionScreenType.expense ||
+            _transactionType == TransactionScreenType.income) {
+          // Always use the selected payee/payer ID for saving, regardless of extra info in the title/description
+          String desc = 'Transaction';
+          String? payeeId;
+          String? payerId;
+          if (_selectedPayeeId != null) {
+            // Find the payee/payer name for display, but keep the ID for saving
+            final p = _payees.firstWhere(
+              (p) => p['id'] == _selectedPayeeId,
+              orElse: () => <String, dynamic>{},
+            );
+            if (p.containsKey('name')) desc = p['name'] as String;
+          } else if (_selectedCategoryId != null) {
+            final cat = DatabaseService.getCategoryById(_selectedCategoryId!);
+            if (cat != null) desc = cat.name;
           }
 
-          final currentFromId = orig.type == TransactionType.expense
-              ? orig.accountId
-              : pair?.accountId;
-          final currentToId = orig.type == TransactionType.income
-              ? orig.accountId
-              : pair?.accountId;
-          final accountChanged =
-              currentFromId != _fromAccountId || currentToId != _toAccountId;
+          // The account is stored separately in accountId. Keep note limited to
+          // what the user entered; embedding the account name here causes edited
+          // notes to render as account metadata on transaction cards.
+          String? finalNote = notes;
 
-          bool updateBoth = false;
-          if (dateChanged ||
-              noteChanged ||
-              amountChanged ||
-              clearedChanged ||
-              accountChanged) {
-            transferEditPrompted = true;
-            String changeText = '';
-            final changedParts = <String>[];
-            if (dateChanged) changedParts.add('date');
-            if (noteChanged) changedParts.add('notes');
-            if (amountChanged) changedParts.add('amount');
-            if (clearedChanged) changedParts.add('cleared status');
-            if (accountChanged) changedParts.add('accounts');
-            if (changedParts.length == 1) {
-              changeText = changedParts.first;
-            } else if (changedParts.length == 2) {
-              changeText = '${changedParts[0]} and ${changedParts[1]}';
-            } else {
-              changeText =
-                  '${changedParts.sublist(0, changedParts.length - 1).join(', ')}, and ${changedParts.last}';
+          if (_transactionType == TransactionScreenType.expense) {
+            payeeId = _selectedPayeeId;
+            payerId = null;
+          } else if (_transactionType == TransactionScreenType.income) {
+            payeeId = null;
+            payerId = _selectedPayeeId;
+          }
+
+          final lookupsState = context.read<LookupsState>();
+          final selectedCategory = _selectedCategoryId == null
+              ? null
+              : lookupsState.categoriesById[_selectedCategoryId!];
+          final selectedPayee = payeeId == null
+              ? null
+              : lookupsState.payeesById[payeeId];
+          final selectedPayer = payerId == null
+              ? null
+              : lookupsState.payersById[payerId];
+
+          final selectedCategoryName =
+              selectedCategory?.name ??
+              (_selectedCategoryId == null
+                  ? null
+                  : DatabaseService.getCategoryById(
+                      _selectedCategoryId!,
+                    )?.name);
+          final selectedPayeeName =
+              selectedPayee?.name ??
+              ((payeeId != null && desc.isNotEmpty) ? desc : null);
+          final selectedPayerName =
+              selectedPayer?.name ??
+              ((payerId != null && desc.isNotEmpty) ? desc : null);
+
+          if (isEditing) {
+            final orig = widget.existingTransaction!;
+            final sameTransactionKind =
+                _initialTransactionType == null ||
+                _initialTransactionType == _transactionType;
+            final preserveOriginalPayee =
+                sameTransactionKind && !_didUserSelectPayee;
+            final effectivePayeeId = preserveOriginalPayee
+                ? orig.payeeId
+                : payeeId;
+            final effectivePayeeName = preserveOriginalPayee
+                ? orig.payeeName
+                : selectedPayeeName;
+            final effectivePayerId = preserveOriginalPayee
+                ? orig.payerId
+                : payerId;
+            final effectivePayerName = preserveOriginalPayee
+                ? orig.payerName
+                : selectedPayerName;
+            final shouldHideFromCalendar = _shouldHideFromDashboard(
+              existing: orig,
+            );
+            if (!_didUserEditNotes) {
+              finalNote = orig.note;
             }
-            updateBoth =
-                await showDialog<bool>(
-                  context: context,
-                  builder: (dialogContext) {
-                    final colorScheme = Theme.of(dialogContext).colorScheme;
+            finalNote = _applyHideFromCalendarMarker(
+              finalNote,
+              shouldHideFromCalendar,
+            );
+            // If this transaction is linked to a bill (billId set), it was created
+            // by the pay-bill flow and its description contains the human-readable
+            // "Payment for {bill name} (MM/dd/yyyy)" text. Keep that description
+            // stable when editing amount/category/account so payment names are not
+            // rewritten to generic values.
+            final preserveBillPaymentDescription =
+                orig.billId != null && orig.billId!.isNotEmpty;
+            final newDescription =
+                (widget.preserveDescriptionAndDate ||
+                    preserveBillPaymentDescription)
+                ? orig.description
+                : desc;
+            final newDate = widget.preserveDescriptionAndDate
+                ? orig.date
+                : _transactionDate;
+            final updated = orig.copyWith(
+              amount: amount,
+              categoryId: _selectedCategoryId ?? '',
+              type: _transactionType == TransactionScreenType.expense
+                  ? TransactionType.expense
+                  : TransactionType.income,
+              description: newDescription,
+              date: newDate,
+              updatedAt: DateTime.now(),
+              note: finalNote,
+              cleared: _cleared,
+              accountId: _selectedAccountId,
+              payeeId: effectivePayeeId,
+              payeeName: effectivePayeeName,
+              payerId: effectivePayerId,
+              payerName: effectivePayerName,
+              categoryName: selectedCategoryName,
+              // Explicitly preserve bill linkage for payments so edits keep the
+              // transaction associated with the original bill occurrence.
+              billId: orig.billId,
+              occurrenceDate: orig.occurrenceDate,
+              splitsJson: (_useSplits && _splits.isNotEmpty)
+                  ? jsonEncode(_splits)
+                  : null,
+              showInReports: _showInReports,
+              hideFromCalendarDashboard: shouldHideFromCalendar,
+            );
+            await DatabaseService.updateTransaction(updated);
+            // If this transaction is linked to a bill, ensure listeners watching
+            // bills (like PayBillScreen) are notified so payment history refreshes.
+            if (orig.billId != null && orig.billId!.isNotEmpty) {
+              try {
+                DatabaseService.billsVersion.value++;
+              } catch (_) {}
+              BillReminderService().refreshAllReminders().catchError((e) {
+                debugPrint(
+                  'Bill reminder refresh failed after payment edit: $e',
+                );
+              });
+            }
 
-                    return AlertDialog(
-                      backgroundColor: colorScheme.surface,
-                      surfaceTintColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      insetPadding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 24,
-                      ),
-                      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-                      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                      actionsPadding: const EdgeInsets.fromLTRB(
-                        24,
-                        20,
-                        24,
-                        18,
-                      ),
-                      title: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer.withValues(
-                                alpha: 0.65,
-                              ),
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: Icon(
-                              Icons.swap_horiz_rounded,
-                              color: colorScheme.primary,
-                              size: 24,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          const Expanded(
-                            child: Text(
-                              'Update Transfer',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 20,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      content: Text(
-                        'You changed the $changeText for this transfer. Do you want to update both sides or just this side?',
-                        style: Theme.of(dialogContext).textTheme.bodyMedium
-                            ?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                              height: 1.4,
-                            ),
-                      ),
-                      actions: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              height: 50,
-                              child: FilledButton(
-                                onPressed: () =>
-                                    Navigator.of(dialogContext).pop(true),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: colorScheme.primary,
-                                  foregroundColor: colorScheme.onPrimary,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Both Sides',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              height: 50,
-                              child: OutlinedButton(
-                                onPressed: () =>
-                                    Navigator.of(dialogContext).pop(false),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: colorScheme.primary,
-                                  side: BorderSide(
-                                    color: colorScheme.outlineVariant,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Just This Side',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
-                ) ??
-                false;
+            final oldEffect = (orig.type == TransactionType.income)
+                ? orig.amount
+                : -orig.amount;
+            final newEffect = (updated.type == TransactionType.income)
+                ? updated.amount
+                : -updated.amount;
+            final oldAccountId = orig.accountId;
+            final newAccountId = updated.accountId;
+            if (oldAccountId != null && oldAccountId == newAccountId) {
+              final acc = DatabaseService.getAccountById(oldAccountId);
+              if (acc != null) {
+                final updatedAcc = acc.copyWith(
+                  balance: acc.balance + (newEffect - oldEffect),
+                );
+                await DatabaseService.updateAccount(updatedAcc);
+              }
+            } else {
+              if (oldAccountId != null) {
+                final oldAcc = DatabaseService.getAccountById(oldAccountId);
+                if (oldAcc != null) {
+                  final updatedOldAcc = oldAcc.copyWith(
+                    balance: oldAcc.balance - oldEffect,
+                  );
+                  await DatabaseService.updateAccount(updatedOldAcc);
+                }
+              }
+              if (newAccountId != null) {
+                final newAcc = DatabaseService.getAccountById(newAccountId);
+                if (newAcc != null) {
+                  final updatedNewAcc = newAcc.copyWith(
+                    balance: newAcc.balance + newEffect,
+                  );
+                  await DatabaseService.updateAccount(updatedNewAcc);
+                }
+              }
+            }
+            DatabaseService.transactionsVersion.value++;
+            DatabaseService.accountsVersion.value++;
+          } else {
+            final shouldHideFromCalendar = _shouldHideFromDashboard();
+            finalNote = _applyHideFromCalendarMarker(
+              finalNote,
+              shouldHideFromCalendar,
+            );
+            final tx = Transaction(
+              amount: amount,
+              categoryId: _selectedCategoryId ?? '',
+              type: _transactionType == TransactionScreenType.expense
+                  ? TransactionType.expense
+                  : TransactionType.income,
+              description: desc,
+              date: _transactionDate,
+              updatedAt: DateTime.now(),
+              note: _transactionType == TransactionScreenType.transfer
+                  ? ((finalNote == null || finalNote.isEmpty)
+                        ? '__transfer_manual__'
+                        : '__transfer_manual__ $finalNote')
+                  : finalNote,
+              accountId: _selectedAccountId,
+              cleared: _cleared,
+              payeeId: payeeId, // Always set from selected
+              payeeName: selectedPayeeName,
+              payerId: payerId, // Always set from selected
+              payerName: selectedPayerName,
+              categoryName: selectedCategoryName,
+              billId:
+                  widget.prefillTransaction?.billId ??
+                  widget.existingTransaction?.billId,
+              occurrenceDate:
+                  widget.prefillTransaction?.occurrenceDate ??
+                  widget.existingTransaction?.occurrenceDate,
+              paymentFor:
+                  widget.prefillTransaction?.paymentFor ??
+                  widget.existingTransaction?.paymentFor,
+              splitsJson: (_useSplits && _splits.isNotEmpty)
+                  ? jsonEncode(_splits)
+                  : null,
+              showInReports: _showInReports,
+              hideFromCalendarDashboard: shouldHideFromCalendar,
+            );
+            await DatabaseService.addTransaction(tx);
+            if (tx.billId != null && tx.billId!.isNotEmpty) {
+              BillReminderService().refreshAllReminders().catchError((e) {
+                debugPrint(
+                  'Bill reminder refresh failed after payment create: $e',
+                );
+              });
+            }
+
+            if (_selectedAccountId != null) {
+              final account = DatabaseService.getAccountById(
+                _selectedAccountId!,
+              );
+              if (account != null) {
+                final newBalance =
+                    _transactionType == TransactionScreenType.income
+                    ? account.balance + amount
+                    : account.balance - amount;
+                final updatedAccount = account.copyWith(balance: newBalance);
+                await DatabaseService.updateAccount(updatedAccount);
+              }
+            }
           }
-
-          if (updateBoth && pair == null) {
+        } else if (_transactionType == TransactionScreenType.transfer) {
+          if (_fromAccountId == null || _toAccountId == null) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(
-                    'Could not find the linked transfer side. Please edit both entries manually once to relink.',
-                  ),
+                  content: Text('Please select both accounts for transfer'),
                   backgroundColor: Colors.blueGrey[400],
                 ),
               );
@@ -1743,189 +1471,489 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             return;
           }
 
-          // Determine old and new account IDs for both sides
-          final oldFromId = orig.type == TransactionType.expense
-              ? orig.accountId
-              : (pair != null ? pair.accountId : null);
-          final oldToId = orig.type == TransactionType.income
-              ? orig.accountId
-              : (pair != null ? pair.accountId : null);
-          final newFromId = _fromAccountId;
-          final newToId = _toAccountId;
-          // Update both transactions' accountId if changed
-          Transaction updatedOrig = orig;
-          Transaction? updatedPair = pair;
-          if (orig.type == TransactionType.expense &&
-              newFromId != null &&
-              orig.accountId != newFromId) {
-            updatedOrig = orig.copyWith(accountId: newFromId);
-          } else if (orig.type == TransactionType.income &&
-              newToId != null &&
-              orig.accountId != newToId) {
-            updatedOrig = orig.copyWith(accountId: newToId);
+          final fromAcc = DatabaseService.getAccountById(_fromAccountId!);
+          final toAcc = DatabaseService.getAccountById(_toAccountId!);
+          final fromName = fromAcc?.name ?? 'From account';
+          final toName = toAcc?.name ?? 'To account';
+          final desc = 'Transfer from $fromName to $toName';
+          final transferCategory =
+              await DatabaseService.getOrCreateTransferCategory();
+          String userNote = notes ?? '';
+          String debitInternalNote = '__transfer_bill__';
+          String creditInternalNote = '__transfer_bill__';
+          if (userNote.isNotEmpty) {
+            debitInternalNote += ' $userNote';
+            creditInternalNote += ' $userNote';
           }
-          if (pair != null) {
-            if (pair.type == TransactionType.expense &&
-                newFromId != null &&
-                pair.accountId != newFromId) {
-              updatedPair = pair.copyWith(accountId: newFromId);
-            } else if (pair.type == TransactionType.income &&
-                newToId != null &&
-                pair.accountId != newToId) {
-              updatedPair = pair.copyWith(accountId: newToId);
-            }
-          }
-          // Update other fields (amount, description, date, note)
-          final preserveBillPaymentDescription =
-              orig.billId != null && orig.billId!.isNotEmpty;
-          final newDescription =
-              (widget.preserveDescriptionAndDate ||
-                  preserveBillPaymentDescription)
-              ? orig.description
-              : desc;
-          final newDate = widget.preserveDescriptionAndDate
-              ? orig.date
-              : _transactionDate;
-          String cleanedNotes = userNote;
-          if (cleanedNotes.contains('__transfer_bill__')) {
-            cleanedNotes = cleanedNotes
-                .replaceAll('__transfer_bill__', '')
-                .trim();
-          }
-
-          final linkedIdForOrig = pair?.id;
-          updatedOrig = updatedOrig.copyWith(
+          // Always define debit and credit transactions for later use
+          final debit = Transaction(
             amount: amount,
-            description: newDescription,
-            date: newDate,
+            categoryId: transferCategory.id,
+            type: TransactionType.expense,
+            description: desc,
+            date: _transactionDate,
             updatedAt: DateTime.now(),
-            note: buildTransferNote(
-              linkedId: linkedIdForOrig,
-              userText: cleanedNotes,
-            ),
+            note: debitInternalNote,
+            accountId: _fromAccountId,
             cleared: _cleared,
             showInReports: false,
+            categoryName: transferCategory.name,
             hideFromCalendarDashboard: true,
           );
-          if (updateBoth && updatedPair != null) {
-            updatedPair = updatedPair.copyWith(
+          final credit = Transaction(
+            amount: amount,
+            categoryId: transferCategory.id,
+            type: TransactionType.income,
+            description: desc,
+            date: _transactionDate,
+            updatedAt: DateTime.now(),
+            note: creditInternalNote,
+            accountId: _toAccountId,
+            cleared: _cleared,
+            showInReports: false,
+            categoryName: transferCategory.name,
+            hideFromCalendarDashboard: true,
+          );
+          // If editing, prompt user if date or note changed
+          if (isEditing) {
+            final orig = widget.existingTransaction!;
+            String? extractPairId(String? note) {
+              if (note == null || note.isEmpty) return null;
+              final m = RegExp(
+                r'pair:([A-Za-z0-9\-]+)',
+                caseSensitive: false,
+              ).firstMatch(note);
+              final id = m?.group(1);
+              if (id == null || id.isEmpty) return null;
+              return id;
+            }
+
+            String buildTransferNote({
+              required String? linkedId,
+              required String userText,
+            }) {
+              var result = '__transfer_bill__';
+              if (linkedId != null && linkedId.isNotEmpty) {
+                result += ' pair:$linkedId';
+              }
+              if (userText.isNotEmpty) {
+                result += ' $userText';
+              }
+              return result;
+            }
+
+            bool sameCalendarDay(DateTime a, DateTime b) {
+              return a.year == b.year && a.month == b.month && a.day == b.day;
+            }
+
+            final dateChanged = orig.date != _transactionDate;
+            final amountChanged = orig.amount != amount;
+            final clearedChanged = (orig.cleared ?? false) != _cleared;
+            String origNote = orig.note ?? '';
+            // Remove internal transfer marker and any pair tokens when comparing notes
+            String cleanedOrigNote = origNote
+                .replaceAll('__transfer_bill__', '')
+                .replaceAll(RegExp(r'pair:[A-Za-z0-9\-]+'), '')
+                .trim();
+            String cleanedNewNote = userNote
+                .replaceAll(RegExp(r'pair:[A-Za-z0-9\-]+'), '')
+                .trim();
+            final noteChanged = cleanedOrigNote != cleanedNewNote;
+
+            // Find the paired transaction (other side of the transfer)
+            final allTxs = DatabaseService.getAllTransactions();
+            Transaction? pair;
+
+            final explicitPairId = extractPairId(orig.note);
+            if (explicitPairId != null) {
+              try {
+                pair = allTxs.firstWhere((t) => t.id == explicitPairId);
+              } catch (_) {
+                pair = null;
+              }
+            }
+
+            if (pair == null) {
+              try {
+                pair = allTxs.firstWhere(
+                  (t) =>
+                      t.id != orig.id &&
+                      t.note != null &&
+                      (t.note!.contains(orig.id) ||
+                          (orig.note != null && orig.note!.contains(t.id))),
+                );
+              } catch (_) {
+                pair = null;
+              }
+            }
+
+            if (pair == null) {
+              final candidates = allTxs.where(
+                (t) =>
+                    t.id != orig.id &&
+                    t.amount == orig.amount &&
+                    sameCalendarDay(t.date, orig.date) &&
+                    t.categoryId == orig.categoryId &&
+                    t.accountId != orig.accountId,
+              );
+              pair = candidates.isNotEmpty ? candidates.first : null;
+            }
+
+            final currentFromId = orig.type == TransactionType.expense
+                ? orig.accountId
+                : pair?.accountId;
+            final currentToId = orig.type == TransactionType.income
+                ? orig.accountId
+                : pair?.accountId;
+            final accountChanged =
+                currentFromId != _fromAccountId || currentToId != _toAccountId;
+
+            bool updateBoth = false;
+            if (dateChanged ||
+                noteChanged ||
+                amountChanged ||
+                clearedChanged ||
+                accountChanged) {
+              transferEditPrompted = true;
+              String changeText = '';
+              final changedParts = <String>[];
+              if (dateChanged) changedParts.add('date');
+              if (noteChanged) changedParts.add('notes');
+              if (amountChanged) changedParts.add('amount');
+              if (clearedChanged) changedParts.add('cleared status');
+              if (accountChanged) changedParts.add('accounts');
+              if (changedParts.length == 1) {
+                changeText = changedParts.first;
+              } else if (changedParts.length == 2) {
+                changeText = '${changedParts[0]} and ${changedParts[1]}';
+              } else {
+                changeText =
+                    '${changedParts.sublist(0, changedParts.length - 1).join(', ')}, and ${changedParts.last}';
+              }
+              updateBoth =
+                  await showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) {
+                      final colorScheme = Theme.of(dialogContext).colorScheme;
+
+                      return AlertDialog(
+                        backgroundColor: colorScheme.surface,
+                        surfaceTintColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        insetPadding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                          vertical: 24,
+                        ),
+                        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+                        contentPadding: const EdgeInsets.fromLTRB(
+                          24,
+                          16,
+                          24,
+                          0,
+                        ),
+                        actionsPadding: const EdgeInsets.fromLTRB(
+                          24,
+                          20,
+                          24,
+                          18,
+                        ),
+                        title: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: colorScheme.primaryContainer.withValues(
+                                  alpha: 0.65,
+                                ),
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                              child: Icon(
+                                Icons.swap_horiz_rounded,
+                                color: colorScheme.primary,
+                                size: 24,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            const Expanded(
+                              child: Text(
+                                'Update Transfer',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 20,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        content: Text(
+                          'You changed the $changeText for this transfer. Do you want to update both sides or just this side?',
+                          style: Theme.of(dialogContext).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                height: 1.4,
+                              ),
+                        ),
+                        actions: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                height: 50,
+                                child: FilledButton(
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(true),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: colorScheme.primary,
+                                    foregroundColor: colorScheme.onPrimary,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'Both Sides',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                height: 50,
+                                child: OutlinedButton(
+                                  onPressed: () =>
+                                      Navigator.of(dialogContext).pop(false),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: colorScheme.primary,
+                                    side: BorderSide(
+                                      color: colorScheme.outlineVariant,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'Just This Side',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
+                  ) ??
+                  false;
+            }
+
+            if (updateBoth && pair == null) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Could not find the linked transfer side. Please edit both entries manually once to relink.',
+                    ),
+                    backgroundColor: Colors.blueGrey[400],
+                  ),
+                );
+              }
+              return;
+            }
+
+            // Determine old and new account IDs for both sides
+            final oldFromId = orig.type == TransactionType.expense
+                ? orig.accountId
+                : (pair != null ? pair.accountId : null);
+            final oldToId = orig.type == TransactionType.income
+                ? orig.accountId
+                : (pair != null ? pair.accountId : null);
+            final newFromId = _fromAccountId;
+            final newToId = _toAccountId;
+            // Update both transactions' accountId if changed
+            Transaction updatedOrig = orig;
+            Transaction? updatedPair = pair;
+            if (orig.type == TransactionType.expense &&
+                newFromId != null &&
+                orig.accountId != newFromId) {
+              updatedOrig = orig.copyWith(accountId: newFromId);
+            } else if (orig.type == TransactionType.income &&
+                newToId != null &&
+                orig.accountId != newToId) {
+              updatedOrig = orig.copyWith(accountId: newToId);
+            }
+            if (pair != null) {
+              if (pair.type == TransactionType.expense &&
+                  newFromId != null &&
+                  pair.accountId != newFromId) {
+                updatedPair = pair.copyWith(accountId: newFromId);
+              } else if (pair.type == TransactionType.income &&
+                  newToId != null &&
+                  pair.accountId != newToId) {
+                updatedPair = pair.copyWith(accountId: newToId);
+              }
+            }
+            // Update other fields (amount, description, date, note)
+            final preserveBillPaymentDescription =
+                orig.billId != null && orig.billId!.isNotEmpty;
+            final newDescription =
+                (widget.preserveDescriptionAndDate ||
+                    preserveBillPaymentDescription)
+                ? orig.description
+                : desc;
+            final newDate = widget.preserveDescriptionAndDate
+                ? orig.date
+                : _transactionDate;
+            String cleanedNotes = userNote;
+            if (cleanedNotes.contains('__transfer_bill__')) {
+              cleanedNotes = cleanedNotes
+                  .replaceAll('__transfer_bill__', '')
+                  .trim();
+            }
+
+            final linkedIdForOrig = pair?.id;
+            updatedOrig = updatedOrig.copyWith(
               amount: amount,
               description: newDescription,
               date: newDate,
               updatedAt: DateTime.now(),
               note: buildTransferNote(
-                linkedId: updatedOrig.id,
+                linkedId: linkedIdForOrig,
                 userText: cleanedNotes,
               ),
               cleared: _cleared,
               showInReports: false,
               hideFromCalendarDashboard: true,
             );
-          }
-          // Save updated transactions
-          await DatabaseService.updateTransaction(updatedOrig);
-          if (updateBoth && updatedPair != null) {
-            await DatabaseService.updateTransaction(updatedPair);
-          }
-
-          final accountDeltaById = <String, double>{};
-          void applyDeltaForUpdate(Transaction before, Transaction after) {
-            final beforeEffect = before.type == TransactionType.income
-                ? before.amount
-                : -before.amount;
-            final afterEffect = after.type == TransactionType.income
-                ? after.amount
-                : -after.amount;
-
-            if (before.accountId != null) {
-              accountDeltaById[before.accountId!] =
-                  (accountDeltaById[before.accountId!] ?? 0.0) - beforeEffect;
-            }
-            if (after.accountId != null) {
-              accountDeltaById[after.accountId!] =
-                  (accountDeltaById[after.accountId!] ?? 0.0) + afterEffect;
-            }
-          }
-
-          applyDeltaForUpdate(orig, updatedOrig);
-          if (updateBoth && pair != null && updatedPair != null) {
-            applyDeltaForUpdate(pair, updatedPair);
-          }
-
-          for (final entry in accountDeltaById.entries) {
-            if (entry.value == 0.0) continue;
-            final acc = DatabaseService.getAccountById(entry.key);
-            if (acc == null) continue;
-            await DatabaseService.updateAccount(
-              acc.copyWith(balance: acc.balance + entry.value),
-            );
-          }
-          DatabaseService.transactionsVersion.value++;
-          DatabaseService.accountsVersion.value++;
-        } else {
-          // Persist both transfer transactions
-          await DatabaseService.addTransaction(debit);
-          await DatabaseService.addTransaction(credit);
-
-          // Immediately update notes to include a pair-link so edits can reliably
-          // locate the other side of the transfer. We avoid changing the ids
-          // (they're generated in the constructors) and only update the note.
-          try {
-            final linkedUserNote = userNote.isNotEmpty ? ' $userNote' : '';
-            final updatedDebit = debit.copyWith(
-              note: '__transfer_bill__ pair:${credit.id}$linkedUserNote',
-              cleared: _cleared,
-              hideFromCalendarDashboard: true,
-            );
-            final updatedCredit = credit.copyWith(
-              note: '__transfer_bill__ pair:${debit.id}$linkedUserNote',
-              cleared: _cleared,
-              hideFromCalendarDashboard: true,
-            );
-            await DatabaseService.updateTransaction(updatedDebit);
-            await DatabaseService.updateTransaction(updatedCredit);
-          } catch (_) {}
-
-          // Update account balances for transfer
-          if (_fromAccountId != null) {
-            final fromAccount = DatabaseService.getAccountById(_fromAccountId!);
-            if (fromAccount != null) {
-              final updatedFromAccount = fromAccount.copyWith(
-                balance: fromAccount.balance - amount,
+            if (updateBoth && updatedPair != null) {
+              updatedPair = updatedPair.copyWith(
+                amount: amount,
+                description: newDescription,
+                date: newDate,
+                updatedAt: DateTime.now(),
+                note: buildTransferNote(
+                  linkedId: updatedOrig.id,
+                  userText: cleanedNotes,
+                ),
+                cleared: _cleared,
+                showInReports: false,
+                hideFromCalendarDashboard: true,
               );
-              await DatabaseService.updateAccount(updatedFromAccount);
             }
-          }
-          if (_toAccountId != null) {
-            final toAccount = DatabaseService.getAccountById(_toAccountId!);
-            if (toAccount != null) {
-              final updatedToAccount = toAccount.copyWith(
-                balance: toAccount.balance + amount,
+            // Save updated transactions
+            await DatabaseService.updateTransaction(updatedOrig);
+            if (updateBoth && updatedPair != null) {
+              await DatabaseService.updateTransaction(updatedPair);
+            }
+
+            final accountDeltaById = <String, double>{};
+            void applyDeltaForUpdate(Transaction before, Transaction after) {
+              final beforeEffect = before.type == TransactionType.income
+                  ? before.amount
+                  : -before.amount;
+              final afterEffect = after.type == TransactionType.income
+                  ? after.amount
+                  : -after.amount;
+
+              if (before.accountId != null) {
+                accountDeltaById[before.accountId!] =
+                    (accountDeltaById[before.accountId!] ?? 0.0) - beforeEffect;
+              }
+              if (after.accountId != null) {
+                accountDeltaById[after.accountId!] =
+                    (accountDeltaById[after.accountId!] ?? 0.0) + afterEffect;
+              }
+            }
+
+            applyDeltaForUpdate(orig, updatedOrig);
+            if (updateBoth && pair != null && updatedPair != null) {
+              applyDeltaForUpdate(pair, updatedPair);
+            }
+
+            for (final entry in accountDeltaById.entries) {
+              if (entry.value == 0.0) continue;
+              final acc = DatabaseService.getAccountById(entry.key);
+              if (acc == null) continue;
+              await DatabaseService.updateAccount(
+                acc.copyWith(balance: acc.balance + entry.value),
               );
-              await DatabaseService.updateAccount(updatedToAccount);
+            }
+            DatabaseService.transactionsVersion.value++;
+            DatabaseService.accountsVersion.value++;
+          } else {
+            // Persist both transfer transactions
+            await DatabaseService.addTransaction(debit);
+            await DatabaseService.addTransaction(credit);
+
+            // Immediately update notes to include a pair-link so edits can reliably
+            // locate the other side of the transfer. We avoid changing the ids
+            // (they're generated in the constructors) and only update the note.
+            try {
+              final linkedUserNote = userNote.isNotEmpty ? ' $userNote' : '';
+              final updatedDebit = debit.copyWith(
+                note: '__transfer_bill__ pair:${credit.id}$linkedUserNote',
+                cleared: _cleared,
+                hideFromCalendarDashboard: true,
+              );
+              final updatedCredit = credit.copyWith(
+                note: '__transfer_bill__ pair:${debit.id}$linkedUserNote',
+                cleared: _cleared,
+                hideFromCalendarDashboard: true,
+              );
+              await DatabaseService.updateTransaction(updatedDebit);
+              await DatabaseService.updateTransaction(updatedCredit);
+            } catch (_) {}
+
+            // Update account balances for transfer
+            if (_fromAccountId != null) {
+              final fromAccount = DatabaseService.getAccountById(
+                _fromAccountId!,
+              );
+              if (fromAccount != null) {
+                final updatedFromAccount = fromAccount.copyWith(
+                  balance: fromAccount.balance - amount,
+                );
+                await DatabaseService.updateAccount(updatedFromAccount);
+              }
+            }
+            if (_toAccountId != null) {
+              final toAccount = DatabaseService.getAccountById(_toAccountId!);
+              if (toAccount != null) {
+                final updatedToAccount = toAccount.copyWith(
+                  balance: toAccount.balance + amount,
+                );
+                await DatabaseService.updateAccount(updatedToAccount);
+              }
             }
           }
         }
-      }
 
-      if (mounted) {
-        Navigator.pop(context, true);
+        if (mounted) {
+          Navigator.pop(context, true);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error saving transaction: $e'),
+              backgroundColor: Colors.blueGrey[400],
+            ),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isSaving = false);
+        }
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error saving transaction: $e'),
-            backgroundColor: Colors.blueGrey[400],
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-      });
+    });
   }
 
   @override
@@ -2250,76 +2278,76 @@ class _TransactionAddAccountPageState
 
   Future<void> _pickType() {
     return AccountOperations.bind(_accountGeneration, () async {
-    final builtIn = AccountType.values.map((t) => t.name).toList();
-    final custom = DatabaseService.getAllCustomAccountTypes();
-    final types = [...builtIn, ...custom].toSet().toList();
-    final current = _customType ?? _selectedType.name;
+      final builtIn = AccountType.values.map((t) => t.name).toList();
+      final custom = DatabaseService.getAllCustomAccountTypes();
+      final types = [...builtIn, ...custom].toSet().toList();
+      final current = _customType ?? _selectedType.name;
 
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 12),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Account Type',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Add custom type',
-                    icon: const Icon(Icons.add_rounded),
-                    onPressed: () async {
-                      final controller = TextEditingController();
-                      final value = await showDialog<String>(
-                        context: sheetContext,
-                        builder: (dialogContext) => AlertDialog(
-                          title: const Text('Add account type'),
-                          content: TextField(
-                            controller: controller,
-                            autofocus: true,
-                            textCapitalization: TextCapitalization.sentences,
-                            decoration: const InputDecoration(
-                              labelText: 'Type name',
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(dialogContext),
-                              child: const Text('Cancel'),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                final text = controller.text.trim();
-                                if (text.isNotEmpty) {
-                                  Navigator.pop(dialogContext, text);
-                                }
-                              },
-                              child: const Text('Add'),
-                            ),
-                          ],
+      final picked = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Account Type',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
-                      );
-                      controller.dispose();
-                      if (value != null && value.isNotEmpty) {
-                        if (sheetContext.mounted) Navigator.pop(sheetContext, value);
-                      }
-                    },
-                  ),
-                ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Add custom type',
+                      icon: const Icon(Icons.add_rounded),
+                      onPressed: () async {
+                        final controller = TextEditingController();
+                        final value = await showDialog<String>(
+                          context: sheetContext,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Add account type'),
+                            content: TextField(
+                              controller: controller,
+                              autofocus: true,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: const InputDecoration(
+                                labelText: 'Type name',
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  final text = controller.text.trim();
+                                  if (text.isNotEmpty) {
+                                    Navigator.pop(dialogContext, text);
+                                  }
+                                },
+                                child: const Text('Add'),
+                              ),
+                            ],
+                          ),
+                        );
+                        controller.dispose();
+                        if (value != null && value.isNotEmpty) {
+                          if (sheetContext.mounted)
+                            Navigator.pop(sheetContext, value);
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ),
-            ...types.map(
-              (type) {
+              ...types.map((type) {
                 final builtInType = AccountType.values.where(
                   (candidate) =>
                       candidate.name.toLowerCase() == type.toLowerCase(),
@@ -2342,26 +2370,25 @@ class _TransactionAddAccountPageState
                       : null,
                   onTap: () => Navigator.pop(sheetContext, type),
                 );
-              },
-            ),
-          ],
+              }),
+            ],
+          ),
         ),
-      ),
-    );
+      );
 
-    if (picked == null || !mounted) return;
-    final match = AccountType.values.where(
-      (type) => type.name.toLowerCase() == picked.toLowerCase(),
-    );
-    setState(() {
-      if (match.isNotEmpty) {
-        _selectedType = match.first;
-        _customType = null;
-      } else {
-        _customType = picked;
-      }
-    });
+      if (picked == null || !mounted) return;
+      final match = AccountType.values.where(
+        (type) => type.name.toLowerCase() == picked.toLowerCase(),
+      );
+      setState(() {
+        if (match.isNotEmpty) {
+          _selectedType = match.first;
+          _customType = null;
+        } else {
+          _customType = picked;
+        }
       });
+    });
   }
 
   void _save() {
@@ -2404,16 +2431,16 @@ class _TransactionAddAccountPageState
     final outline = colors.outlineVariant.withValues(alpha: 0.35);
 
     Widget sectionLabel(String text) => Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text(
-            text,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                ),
-          ),
-        );
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          color: colors.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -2495,8 +2522,9 @@ class _TransactionAddAccountPageState
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                     child: TextField(
                       controller: _balanceController,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       decoration: _fieldDecoration(context, 'Initial balance'),
                     ),
                   ),
@@ -2504,10 +2532,13 @@ class _TransactionAddAccountPageState
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                     child: TextField(
                       controller: _availableController,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration:
-                          _fieldDecoration(context, 'Available balance'),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: _fieldDecoration(
+                        context,
+                        'Available balance',
+                      ),
                     ),
                   ),
                 ],
@@ -2768,10 +2799,13 @@ class _TransactionCategorySelectorPageState
     final expectedType = widget.transactionType == TransactionScreenType.income
         ? CategoryType.income
         : CategoryType.expense;
-    final updated = DatabaseService.getAllCategories()
-        .where((c) => c.type == expectedType)
-        .toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final updated =
+        DatabaseService.getAllCategories()
+            .where((c) => c.type == expectedType)
+            .toList()
+          ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
     if (initial) {
       _all = updated;
       _filtered = List<Category>.from(updated);
@@ -2797,33 +2831,33 @@ class _TransactionCategorySelectorPageState
 
   Future<void> _addCategory() {
     return AccountOperations.bind(_accountGeneration, () async {
-    FocusScope.of(context).unfocus();
-    final result = await Navigator.of(context).push<Category>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => _TransactionAddCategoryPage(
-          transactionType: widget.transactionType,
+      FocusScope.of(context).unfocus();
+      final result = await Navigator.of(context).push<Category>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => _TransactionAddCategoryPage(
+            transactionType: widget.transactionType,
+          ),
         ),
-      ),
-    );
-    if (result == null) return;
-    try {
-      final newId = await DatabaseService.addCategory(result);
-      try {
-        await LookupsSyncHelper.syncCategory(result.copyWith(id: newId));
-      } catch (_) {}
-      if (!mounted) return;
-      _selectedId = newId;
-      _reload();
-      if (!mounted) return;
-      Navigator.pop(context, newId);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to save category: $e')),
       );
-    }
-      });
+      if (result == null) return;
+      try {
+        final newId = await DatabaseService.addCategory(result);
+        try {
+          await LookupsSyncHelper.syncCategory(result.copyWith(id: newId));
+        } catch (_) {}
+        if (!mounted) return;
+        _selectedId = newId;
+        _reload();
+        if (!mounted) return;
+        Navigator.pop(context, newId);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Unable to save category: $e')));
+      }
+    });
   }
 
   @override
@@ -2871,7 +2905,10 @@ class _TransactionCategorySelectorPageState
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
@@ -2880,12 +2917,15 @@ class _TransactionCategorySelectorPageState
               child: _filtered.isEmpty
                   ? Center(
                       child: Text(
-                        _query.isEmpty ? 'No categories yet' : 'No categories found',
+                        _query.isEmpty
+                            ? 'No categories yet'
+                            : 'No categories found',
                         style: TextStyle(color: colorScheme.onSurfaceVariant),
                       ),
                     )
                   : ListView.separated(
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                       itemCount: _filtered.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -2894,20 +2934,29 @@ class _TransactionCategorySelectorPageState
                         final selected = _selectedId == category.id;
                         return Material(
                           color: selected
-                              ? colorScheme.primaryContainer.withValues(alpha: 0.45)
+                              ? colorScheme.primaryContainer.withValues(
+                                  alpha: 0.45,
+                                )
                               : colorScheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(14),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(14),
                             onTap: () => Navigator.pop(context, category.id),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
+                              ),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: selected
-                                      ? colorScheme.primary.withValues(alpha: 0.55)
-                                      : colorScheme.outlineVariant.withValues(alpha: 0.4),
+                                      ? colorScheme.primary.withValues(
+                                          alpha: 0.55,
+                                        )
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.4,
+                                        ),
                                 ),
                               ),
                               child: Row(
@@ -2916,7 +2965,9 @@ class _TransactionCategorySelectorPageState
                                     width: 42,
                                     height: 42,
                                     decoration: BoxDecoration(
-                                      color: category.color.withValues(alpha: 0.14),
+                                      color: category.color.withValues(
+                                        alpha: 0.14,
+                                      ),
                                       shape: BoxShape.circle,
                                     ),
                                     alignment: Alignment.center,
@@ -2935,13 +2986,22 @@ class _TransactionCategorySelectorPageState
                                       category.name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
                                   if (selected)
-                                    Icon(Icons.check_circle_rounded, color: colorScheme.primary)
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      color: colorScheme.primary,
+                                    )
                                   else
-                                    Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                 ],
                               ),
                             ),
@@ -2962,10 +3022,12 @@ class _TransactionAddCategoryPage extends StatefulWidget {
   const _TransactionAddCategoryPage({required this.transactionType});
 
   @override
-  State<_TransactionAddCategoryPage> createState() => _TransactionAddCategoryPageState();
+  State<_TransactionAddCategoryPage> createState() =>
+      _TransactionAddCategoryPageState();
 }
 
-class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage> {
+class _TransactionAddCategoryPageState
+    extends State<_TransactionAddCategoryPage> {
   final int _accountGeneration = AccountOperations.generation;
   final _nameController = TextEditingController();
   Color _selectedColor = const Color(0xFF607D8B);
@@ -3005,14 +3067,14 @@ class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage
 
   Future<void> _pickColor() {
     return AccountOperations.bind(_accountGeneration, () async {
-    FocusScope.of(context).unfocus();
-    final picked = await showAppColorPicker(
-      context: context,
-      initialColor: _selectedColor,
-      title: 'Pick Category Color',
-    );
-    if (picked != null && mounted) setState(() => _selectedColor = picked);
-      });
+      FocusScope.of(context).unfocus();
+      final picked = await showAppColorPicker(
+        context: context,
+        initialColor: _selectedColor,
+        title: 'Pick Category Color',
+      );
+      if (picked != null && mounted) setState(() => _selectedColor = picked);
+    });
   }
 
   @override
@@ -3040,10 +3102,21 @@ class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage
               isIncome
                   ? 'Create a category for your income.'
                   : 'Create a category for your expenses.',
-              style: TextStyle(fontSize: 15, color: colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 15,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 28),
-            Text('NAME', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colorScheme.onSurfaceVariant)),
+            Text(
+              'NAME',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: _nameController,
@@ -3057,19 +3130,35 @@ class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage
                 prefixIcon: const Icon(Icons.category_outlined),
                 filled: true,
                 fillColor: colorScheme.surfaceContainerLow,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.45)),
+                  borderSide: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+                  borderSide: BorderSide(
+                    color: colorScheme.primary,
+                    width: 1.5,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 28),
-            Text('COLOR', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colorScheme.onSurfaceVariant)),
+            Text(
+              'COLOR',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 8),
             Material(
               color: colorScheme.surfaceContainerLow,
@@ -3078,10 +3167,15 @@ class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage
                 borderRadius: BorderRadius.circular(14),
                 onTap: _pickColor,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.45)),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -3099,13 +3193,28 @@ class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Category Color', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                            const Text(
+                              'Category Color',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                             const SizedBox(height: 3),
-                            Text('Tap to choose a color', style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant)),
+                            Text(
+                              'Tap to choose a color',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      Icon(Icons.color_lens_outlined, color: colorScheme.primary),
+                      Icon(
+                        Icons.color_lens_outlined,
+                        color: colorScheme.primary,
+                      ),
                     ],
                   ),
                 ),
@@ -3119,7 +3228,9 @@ class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage
                     onPressed: _cancel,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: const Text('Cancel'),
                   ),
@@ -3132,7 +3243,9 @@ class _TransactionAddCategoryPageState extends State<_TransactionAddCategoryPage
                       minimumSize: const Size.fromHeight(52),
                       backgroundColor: colorScheme.primary,
                       foregroundColor: colorScheme.onPrimary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: const Text('Add Category'),
                   ),
@@ -3158,10 +3271,12 @@ class _TransactionPayeeSelectorPage extends StatefulWidget {
   });
 
   @override
-  State<_TransactionPayeeSelectorPage> createState() => _TransactionPayeeSelectorPageState();
+  State<_TransactionPayeeSelectorPage> createState() =>
+      _TransactionPayeeSelectorPageState();
 }
 
-class _TransactionPayeeSelectorPageState extends State<_TransactionPayeeSelectorPage> {
+class _TransactionPayeeSelectorPageState
+    extends State<_TransactionPayeeSelectorPage> {
   final int _accountGeneration = AccountOperations.generation;
   late List<Map<String, dynamic>> _all;
   late List<Map<String, dynamic>> _filtered;
@@ -3176,7 +3291,11 @@ class _TransactionPayeeSelectorPageState extends State<_TransactionPayeeSelector
     super.initState();
     _selectedId = widget.initialSelectedId;
     _all = List<Map<String, dynamic>>.from(widget.payees)
-      ..sort((a, b) => (a['name'] ?? '').toString().toLowerCase().compareTo((b['name'] ?? '').toString().toLowerCase()));
+      ..sort(
+        (a, b) => (a['name'] ?? '').toString().toLowerCase().compareTo(
+          (b['name'] ?? '').toString().toLowerCase(),
+        ),
+      );
     _filtered = List<Map<String, dynamic>>.from(_all);
   }
 
@@ -3184,41 +3303,50 @@ class _TransactionPayeeSelectorPageState extends State<_TransactionPayeeSelector
     final q = value.trim().toLowerCase();
     setState(() {
       _query = q;
-      _filtered = _all.where((p) => (p['name'] ?? '').toString().toLowerCase().contains(q)).toList();
+      _filtered = _all
+          .where((p) => (p['name'] ?? '').toString().toLowerCase().contains(q))
+          .toList();
     });
   }
 
   Future<void> _addPayee() {
     return AccountOperations.bind(_accountGeneration, () async {
-    FocusScope.of(context).unfocus();
-    final result = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => _TransactionAddPayeePage(transactionType: widget.transactionType),
-      ),
-    );
-    if (result == null) return;
-    final newPayee = <String, dynamic>{
-      'id': DateTime.now().microsecondsSinceEpoch.toString(),
-      'name': result['name'],
-      'type': _type,
-      'categoryId': result['categoryId'],
-    };
-    try {
-      await DatabaseService.addPayee(newPayee);
-      try {
-        await LookupsSyncHelper.syncPayeeOrPayer(newPayee);
-      } catch (_) {}
-      await DatabaseService.updatePayeeReferences(newPayee);
-      if (!mounted) return;
-      Navigator.pop(context, newPayee['id'] as String);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isIncome ? 'Unable to save payer: $e' : 'Unable to save payee: $e')),
+      FocusScope.of(context).unfocus();
+      final result = await Navigator.of(context).push<Map<String, dynamic>>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) =>
+              _TransactionAddPayeePage(transactionType: widget.transactionType),
+        ),
       );
-    }
-      });
+      if (result == null) return;
+      final newPayee = <String, dynamic>{
+        'id': DateTime.now().microsecondsSinceEpoch.toString(),
+        'name': result['name'],
+        'type': _type,
+        'categoryId': result['categoryId'],
+      };
+      try {
+        await DatabaseService.addPayee(newPayee);
+        try {
+          await LookupsSyncHelper.syncPayeeOrPayer(newPayee);
+        } catch (_) {}
+        await DatabaseService.updatePayeeReferences(newPayee);
+        if (!mounted) return;
+        Navigator.pop(context, newPayee['id'] as String);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _isIncome
+                  ? 'Unable to save payer: $e'
+                  : 'Unable to save payee: $e',
+            ),
+          ),
+        );
+      }
+    });
   }
 
   @override
@@ -3251,14 +3379,22 @@ class _TransactionPayeeSelectorPageState extends State<_TransactionPayeeSelector
                   hintText: _isIncome ? 'Search payers' : 'Search payees',
                   filled: true,
                   fillColor: colorScheme.surfaceContainerLow,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.45)),
+                    borderSide: BorderSide(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
@@ -3269,12 +3405,15 @@ class _TransactionPayeeSelectorPageState extends State<_TransactionPayeeSelector
                       child: Text(
                         _query.isEmpty
                             ? (_isIncome ? 'No payers yet' : 'No payees yet')
-                            : (_isIncome ? 'No payers found' : 'No payees found'),
+                            : (_isIncome
+                                  ? 'No payers found'
+                                  : 'No payees found'),
                         style: TextStyle(color: colorScheme.onSurfaceVariant),
                       ),
                     )
                   : ListView.separated(
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
                       itemCount: _filtered.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -3282,23 +3421,34 @@ class _TransactionPayeeSelectorPageState extends State<_TransactionPayeeSelector
                         final item = _filtered[index];
                         final id = item['id']?.toString() ?? '';
                         final selected = _selectedId == id;
-                        final category = DatabaseService.getCategoryById((item['categoryId'] ?? '').toString());
+                        final category = DatabaseService.getCategoryById(
+                          (item['categoryId'] ?? '').toString(),
+                        );
                         return Material(
                           color: selected
-                              ? colorScheme.primaryContainer.withValues(alpha: 0.45)
+                              ? colorScheme.primaryContainer.withValues(
+                                  alpha: 0.45,
+                                )
                               : colorScheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(14),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(14),
                             onTap: () => Navigator.pop(context, id),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
+                              ),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: selected
-                                      ? colorScheme.primary.withValues(alpha: 0.55)
-                                      : colorScheme.outlineVariant.withValues(alpha: 0.4),
+                                      ? colorScheme.primary.withValues(
+                                          alpha: 0.55,
+                                        )
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.4,
+                                        ),
                                 ),
                               ),
                               child: Row(
@@ -3307,28 +3457,53 @@ class _TransactionPayeeSelectorPageState extends State<_TransactionPayeeSelector
                                     width: 42,
                                     height: 42,
                                     decoration: BoxDecoration(
-                                      color: colorScheme.primary.withValues(alpha: 0.10),
+                                      color: colorScheme.primary.withValues(
+                                        alpha: 0.10,
+                                      ),
                                       shape: BoxShape.circle,
                                     ),
-                                    child: Icon(Icons.person_outline_rounded, color: colorScheme.primary),
+                                    child: Icon(
+                                      Icons.person_outline_rounded,
+                                      color: colorScheme.primary,
+                                    ),
                                   ),
                                   const SizedBox(width: 14),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Text((item['name'] ?? '').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                                        Text(
+                                          (item['name'] ?? '').toString(),
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                         if (category != null) ...[
                                           const SizedBox(height: 3),
-                                          Text(category.name, style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant)),
+                                          Text(
+                                            category.name,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
                                         ],
                                       ],
                                     ),
                                   ),
                                   if (selected)
-                                    Icon(Icons.check_circle_rounded, color: colorScheme.primary)
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      color: colorScheme.primary,
+                                    )
                                   else
-                                    Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                 ],
                               ),
                             ),
@@ -3349,7 +3524,8 @@ class _TransactionAddPayeePage extends StatefulWidget {
   const _TransactionAddPayeePage({required this.transactionType});
 
   @override
-  State<_TransactionAddPayeePage> createState() => _TransactionAddPayeePageState();
+  State<_TransactionAddPayeePage> createState() =>
+      _TransactionAddPayeePageState();
 }
 
 class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
@@ -3366,39 +3542,53 @@ class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
 
   Future<void> _selectCategory() {
     return AccountOperations.bind(_accountGeneration, () async {
-    FocusScope.of(context).unfocus();
-    final type = _isIncome ? CategoryType.income : CategoryType.expense;
-    final categories = DatabaseService.getAllCategories().where((c) => c.type == type).toList();
-    final selected = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => _TransactionCategorySelectorPage(
-          categories: categories,
-          initialSelectedId: _categoryId,
-          transactionType: widget.transactionType,
+      FocusScope.of(context).unfocus();
+      final type = _isIncome ? CategoryType.income : CategoryType.expense;
+      final categories = DatabaseService.getAllCategories()
+          .where((c) => c.type == type)
+          .toList();
+      final selected = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => _TransactionCategorySelectorPage(
+            categories: categories,
+            initialSelectedId: _categoryId,
+            transactionType: widget.transactionType,
+          ),
         ),
-      ),
-    );
-    if (selected != null && mounted) setState(() => _categoryId = selected);
-      });
+      );
+      if (selected != null && mounted) setState(() => _categoryId = selected);
+    });
   }
 
   void _save() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_isIncome ? 'Please enter a payer name' : 'Please enter a payee name')),
+        SnackBar(
+          content: Text(
+            _isIncome
+                ? 'Please enter a payer name'
+                : 'Please enter a payee name',
+          ),
+        ),
       );
       return;
     }
     FocusScope.of(context).unfocus();
-    Navigator.pop(context, <String, dynamic>{'name': name, 'categoryId': _categoryId});
+    Navigator.pop(context, <String, dynamic>{
+      'name': name,
+      'categoryId': _categoryId,
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final selectedCategory = _findCategoryById(DatabaseService.getAllCategories(), _categoryId);
+    final selectedCategory = _findCategoryById(
+      DatabaseService.getAllCategories(),
+      _categoryId,
+    );
     return Scaffold(
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
@@ -3420,10 +3610,21 @@ class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
               _isIncome
                   ? 'Create a payer and optionally choose a default category.'
                   : 'Create a payee and optionally choose a default category.',
-              style: TextStyle(fontSize: 15, color: colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 15,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 28),
-            Text('NAME', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colorScheme.onSurfaceVariant)),
+            Text(
+              'NAME',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: _nameController,
@@ -3435,19 +3636,35 @@ class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
                 prefixIcon: const Icon(Icons.person_outline_rounded),
                 filled: true,
                 fillColor: colorScheme.surfaceContainerLow,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.45)),
+                  borderSide: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+                  borderSide: BorderSide(
+                    color: colorScheme.primary,
+                    width: 1.5,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 28),
-            Text('DEFAULT CATEGORY', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.8, color: colorScheme.onSurfaceVariant)),
+            Text(
+              'DEFAULT CATEGORY',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: 8),
             Material(
               color: colorScheme.surfaceContainerLow,
@@ -3456,10 +3673,15 @@ class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
                 borderRadius: BorderRadius.circular(14),
                 onTap: _selectCategory,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.45)),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -3467,22 +3689,43 @@ class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
                         Container(
                           width: 12,
                           height: 12,
-                          decoration: BoxDecoration(color: selectedCategory.color, shape: BoxShape.circle),
+                          decoration: BoxDecoration(
+                            color: selectedCategory.color,
+                            shape: BoxShape.circle,
+                          ),
                         )
                       else
-                        Icon(Icons.category_outlined, color: colorScheme.onSurfaceVariant),
+                        Icon(
+                          Icons.category_outlined,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Category', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                            const Text(
+                              'Category',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                             const SizedBox(height: 3),
-                            Text(selectedCategory?.name ?? 'Select category', style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant)),
+                            Text(
+                              selectedCategory?.name ?? 'Select category',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           ],
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ],
                   ),
                 ),
@@ -3496,7 +3739,9 @@ class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
                     onPressed: () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: const Text('Cancel'),
                   ),
@@ -3509,7 +3754,9 @@ class _TransactionAddPayeePageState extends State<_TransactionAddPayeePage> {
                       minimumSize: const Size.fromHeight(52),
                       backgroundColor: colorScheme.primary,
                       foregroundColor: colorScheme.onPrimary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: Text(_isIncome ? 'Add Payer' : 'Add Payee'),
                   ),

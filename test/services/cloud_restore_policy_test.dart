@@ -4,19 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('CloudRestorePolicy', () {
-    test('allows restore when only the install-time Cash account exists', () {
-      final result = CloudRestorePolicy.isAutomaticRestoreTarget(
-        accounts: [Account(name: 'Cash', type: AccountType.cash)],
-        hasBills: false,
-        hasTransactions: false,
-        hasPayees: false,
-        hasCustomCategories: false,
-      );
+    test(
+      'blocks automatic restore when only the install-time Cash account exists',
+      () {
+        final result = CloudRestorePolicy.isAutomaticRestoreTarget(
+          accounts: [Account(name: 'Cash', type: AccountType.cash)],
+          hasBills: false,
+          hasTransactions: false,
+          hasPayees: false,
+          hasCustomCategories: false,
+        );
 
-      expect(result, isTrue);
-    });
+        expect(result, isFalse);
+      },
+    );
 
-    test('allows restore before any account has been seeded', () {
+    test('blocks automatic restore before any account has been seeded', () {
       final result = CloudRestorePolicy.isAutomaticRestoreTarget(
         accounts: const [],
         hasBills: false,
@@ -25,7 +28,7 @@ void main() {
         hasCustomCategories: false,
       );
 
-      expect(result, isTrue);
+      expect(result, isFalse);
     });
 
     test('does not overwrite a user-configured local account', () {

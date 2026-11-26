@@ -9,6 +9,7 @@ import 'ad_testing_screen.dart';
 import 'payees_screen.dart';
 import '../utils/root_scaffold.dart';
 import '../widgets/banner_ad_widget.dart';
+import '../services/secure_authorization_service.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -63,8 +64,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
             decoration: BoxDecoration(
               color: selected
                   ? colorScheme.primary.withValues(alpha: 0.12)
-                  : colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.55),
+                  : colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
               borderRadius: BorderRadius.circular(11),
             ),
             child: Icon(
@@ -79,17 +79,11 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
             title,
             style: TextStyle(
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected
-                  ? colorScheme.primary
-                  : colorScheme.onSurface,
+              color: selected ? colorScheme.primary : colorScheme.onSurface,
             ),
           ),
           trailing: selected
-              ? Icon(
-                  Icons.check_rounded,
-                  size: 20,
-                  color: colorScheme.primary,
-                )
+              ? Icon(Icons.check_rounded, size: 20, color: colorScheme.primary)
               : null,
           onTap: () => _navigateFromDrawer(index),
         ),
@@ -106,9 +100,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
       drawer: Drawer(
         backgroundColor: colorScheme.surfaceContainerLowest,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.horizontal(
-            right: Radius.circular(22),
-          ),
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(22)),
         ),
         child: SafeArea(
           top: false,
@@ -150,9 +142,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                         children: [
                           Text(
                             'CashSense',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
+                            style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(
                                   color: colorScheme.onPrimary,
                                   fontWeight: FontWeight.w700,
@@ -161,12 +151,11 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                           const SizedBox(height: 2),
                           Text(
                             'Manage your finances',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
-                                  color: colorScheme.onPrimary
-                                      .withValues(alpha: 0.82),
+                                  color: colorScheme.onPrimary.withValues(
+                                    alpha: 0.82,
+                                  ),
                                 ),
                           ),
                         ],
@@ -186,12 +175,11 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 7),
                       child: Text(
                         'NAVIGATION',
-                        style:
-                            Theme.of(context).textTheme.labelSmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.8,
-                                ),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
                       ),
                     ),
 
@@ -248,19 +236,27 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                       title: 'Settings',
                     ),
 
-                    if (adTestingEnabled && supportsAdTesting)
-                      ListTile(
-                        leading: const Icon(Icons.science_outlined),
-                        title: const Text('Ad testing'),
-                        onTap: () {
-                          rootScaffoldKey.currentState?.closeDrawer();
-                          Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) => const AdTestingScreen(),
-                            ),
-                          );
-                        },
-                      ),
+                    ListenableBuilder(
+                      listenable: SecureAuthorizationService.instance,
+                      builder: (context, _) {
+                        if (!adTestingEnabled || !supportsAdTesting) {
+                          return const SizedBox.shrink();
+                        }
+                        return ListTile(
+                          leading: const Icon(Icons.science_outlined),
+                          title: const Text('Ad testing'),
+                          onTap: () {
+                            if (!supportsAdTesting) return;
+                            rootScaffoldKey.currentState?.closeDrawer();
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const AdTestingScreen(),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -268,9 +264,7 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: _currentIndex == 0
-          ? const BannerAdWidget()
-          : null,
+      bottomNavigationBar: _currentIndex == 0 ? const BannerAdWidget() : null,
       body: IndexedStack(
         index: _currentIndex,
         children: [
@@ -288,24 +282,18 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   // one of the root indexed pages. If [accountId] is provided and the
   // target page is the Transactions index (1), it will pass the accountId
   // to that screen by rebuilding the _screens list entry.
-  void navigateToPage(
-    int index, {
-    String? accountId,
-    DateTime? selectedDate,
-  }) {
+  void navigateToPage(int index, {String? accountId, DateTime? selectedDate}) {
     setState(() {
       _currentIndex = index;
 
       if (index == 0 && selectedDate != null) {
-        _screens[0] =
-            DashboardScreen(initialSelectedDate: selectedDate);
+        _screens[0] = DashboardScreen(initialSelectedDate: selectedDate);
       }
 
       if (index == 1) {
         // Replace the TransactionsScreen instance so it receives
         // the accountId.
-        _screens[1] =
-            TransactionsScreen(accountId: accountId);
+        _screens[1] = TransactionsScreen(accountId: accountId);
       }
     });
   }
