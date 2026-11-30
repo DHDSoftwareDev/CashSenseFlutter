@@ -821,6 +821,8 @@ class DatabaseService {
       foundation.ValueNotifier<int>(0);
   static final foundation.ValueNotifier<String> subscriptionVersion =
       foundation.ValueNotifier<String>('Free');
+  static final foundation.ValueNotifier<int?> verifiedTrialVersion =
+      foundation.ValueNotifier<int?>(null);
 
   // Never restore a paid entitlement from Hive or a financial backup.
   static PaidEntitlement? _verifiedPaid;
@@ -859,6 +861,19 @@ class DatabaseService {
     return paid.plan;
   }
 
+  static DateTime? get verifiedTrialExpiry {
+    final paid = _verifiedPaid;
+    if (paid == null ||
+        paidSubscriptionPlan == 'Free' ||
+        !paid.trialActiveAt(_unixNow)) {
+      return null;
+    }
+    return DateTime.fromMillisecondsSinceEpoch(
+      paid.trialEndsAt * 1000,
+      isUtc: true,
+    );
+  }
+
   static bool get hasDeveloperPremium =>
       _subscriptionListenerAttached &&
       _paidAccountId != null &&
@@ -888,6 +903,7 @@ class DatabaseService {
         : hasDeveloperPremium
         ? 'Developer'
         : paidSubscriptionPlan;
+    verifiedTrialVersion.value = verifiedTrialExpiry?.millisecondsSinceEpoch;
     adEligibility.value = adsAllowed;
   }
 

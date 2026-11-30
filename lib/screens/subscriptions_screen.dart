@@ -18,6 +18,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   final int _accountGeneration = AccountOperations.generation;
   late String _currentPlan;
   final Map<String, String> _prices = {};
+  final Map<String, String?> _trialOffers = {};
   final TextEditingController _promoController = TextEditingController();
   String? _appliedPromo;
 
@@ -51,6 +52,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     super.initState();
     _currentPlan = DatabaseService.subscriptionVersion.value;
     DatabaseService.subscriptionVersion.addListener(_membershipChanged);
+    DatabaseService.verifiedTrialVersion.addListener(_membershipChanged);
     _appliedPromo = DatabaseService.getSetting<String>('appliedPromoCode');
     // promo/trial info will be read on demand from DatabaseService/BillingService
     _loadPrices();
@@ -64,17 +66,21 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   void dispose() {
     DatabaseService.subscriptionVersion.removeListener(_membershipChanged);
+    DatabaseService.verifiedTrialVersion.removeListener(_membershipChanged);
     _promoController.dispose();
     super.dispose();
   }
 
   Future<void> _loadPrices() {
     return AccountOperations.bind(_accountGeneration, () async {
+      if (Platform.isIOS) await BillingService.refreshIOSOffers();
       for (final p in _plans) {
         final id = p['id']!;
         final price = await BillingService.getPrice(id);
+        if (!mounted) return;
         setState(() {
           _prices[id] = price ?? '';
+          _trialOffers[id] = BillingService.trialOfferText(id);
         });
       }
     });
@@ -353,29 +359,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             final id = p['id']!;
             final isCurrent = id == DatabaseService.paidSubscriptionPlan;
             final price = _prices[id] ?? '';
+            final offerText = _trialOffers[id];
 
-            String? trialText;
-            if (id == 'Monthly') {
-              if (BillingService.isTrialActive() &&
-                  DatabaseService.paidSubscriptionPlan == 'Monthly') {
-                final exp = BillingService.trialExpiry();
-                trialText = exp != null
-                    ? 'Trial active until ${exp.toLocal().toString().split(' ').first}'
-                    : 'Trial active';
-              } else {
-                trialText = '7-day free trial';
-              }
-            } else if (id == 'Annual') {
-              if (BillingService.isTrialActive() &&
-                  DatabaseService.paidSubscriptionPlan == 'Annual') {
-                final exp = BillingService.trialExpiry();
-                trialText = exp != null
-                    ? 'Trial active until ${exp.toLocal().toString().split(' ').first}'
-                    : 'Trial active';
-              } else {
-                trialText = '30-day free trial';
-              }
-            }
+            final trialExpiry = BillingService.trialExpiry();
+            final trialText = isCurrent && trialExpiry != null
+                ? 'Trial active until ${trialExpiry.toLocal().toString().split(' ').first}'
+                : (!isCurrent ? offerText : null);
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -519,13 +508,21 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                               child: const Text('Manage Plan'),
                             )
                           : FilledButton(
-                              onPressed: () => _confirmSubscribe(id),
+                              onPressed:
+                                  (Platform.isAndroid || Platform.isIOS) &&
+                                      price.isEmpty
+                                  ? null
+                                  : () => _confirmSubscribe(id),
                               style: FilledButton.styleFrom(
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                              child: Text('Choose ${p['title']}'),
+                              child: Text(
+                                offerText != null
+                                    ? 'Start Free Trial'
+                                    : 'Choose ${p['title']}',
+                              ),
                             ),
                     ),
                   ],
@@ -667,7 +664,11 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   void _confirmSubscribe(String id) async {
     try {
-      final started = await BillingService.buy(id);
+      final started = await BillingService.buy(
+        id,
+        displayedPrice: _prices[id],
+        displayedTrial: _trialOffers[id],
+      );
       if (!context.mounted) return;
 
       setState(() {
@@ -675,8 +676,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       });
 
       if (!started) {
+        if (Platform.isAndroid || Platform.isIOS) await _loadPrices();
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not start purchase')),
+          const SnackBar(
+            content: Text(
+              'Could not start purchase. Review the current offer and try again.',
+            ),
+          ),
         );
       }
     } catch (e) {

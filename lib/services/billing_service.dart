@@ -5,7 +5,9 @@ import 'aws_api_service.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:intl/intl.dart';
 
 /// Store billing with authenticated server verification and optional staging diagnostics.
@@ -88,6 +90,135 @@ class BillingService {
   static StreamSubscription<List<PurchaseDetails>>? _purchaseSub;
   static final Map<String, ProductDetails> _productDetailsByPlan = {};
   static Completer<bool>? _restoreCompleter;
+  static final Map<String, String> _androidTrialTerms = {};
+
+  static final Map<String, String> _iosTrialTerms = {};
+  static const _iosOfferChannel = MethodChannel(
+    'com.dhdsoftware.cashsense/subscription_offers',
+  );
+
+  static String? trialOfferText(String plan) => Platform.isAndroid
+      ? _androidTrialTerms[plan]
+      : Platform.isIOS
+      ? _iosTrialTerms[plan]
+      : null;
+
+  static Future<void> refreshIOSOffers() {
+    return AccountOperations.run(() async {
+      if (!Platform.isIOS) return;
+      if (!_initialized) {
+        await init();
+      } else {
+        await _queryStoreProducts();
+      }
+    });
+  }
+
+  static Future<void> _loadIOSOffers() async {
+    try {
+      final rows = await _iosOfferChannel
+          .invokeMapMethod<String, dynamic>('subscriptionOffers')
+          .timeout(const Duration(seconds: 15));
+      for (final plan in ['Monthly', 'Annual']) {
+        final product = _productDetailsByPlan[plan];
+        final row = rows?[product?.id];
+        // Require matching localized store price before enabling checkout.
+        if (product == null ||
+            row is! Map ||
+            row['price'] != product.price ||
+            product.price.isEmpty) {
+          _productDetailsByPlan.remove(plan);
+          _priceCache.remove(plan);
+          continue;
+        }
+        final period = row['trialPeriod'];
+        if (period != null) {
+          final duration = period is String ? _trialDuration(period) : null;
+          if (duration == null) {
+            _productDetailsByPlan.remove(plan);
+            _priceCache.remove(plan);
+            continue;
+          }
+          final interval = plan == 'Monthly' ? 'month' : 'year';
+          _iosTrialTerms[plan] =
+              '$duration free, then ${product.price}/$interval. Automatically renews unless canceled.';
+        }
+      }
+    } catch (e) {
+      debugPrint('Apple subscription offers unavailable: $e');
+      for (final plan in ['Monthly', 'Annual']) {
+        _productDetailsByPlan.remove(plan);
+        _priceCache.remove(plan);
+      }
+      _iosTrialTerms.clear();
+    }
+  }
+
+  static String? _trialDuration(String period) {
+    final match = RegExp(r'^P([1-9][0-9]*)([DWMY])$').firstMatch(period);
+    if (match == null) return null;
+    final count = int.parse(match.group(1)!);
+    final unit = {
+      'D': 'day',
+      'W': 'week',
+      'M': 'month',
+      'Y': 'year',
+    }[match.group(2)]!;
+    return '$count $unit${count == 1 ? '' : 's'}';
+  }
+
+  // Accept only a regular auto-renewing base plan or our configured simple trial.
+  static ({String price, String? trial, int rank, String key})? _androidOffer(
+    GooglePlayProductDetails product,
+    String plan,
+  ) {
+    final offers = product.productDetails.subscriptionOfferDetails;
+    final index = product.subscriptionIndex;
+    if (offers == null ||
+        index == null ||
+        index >= offers.length ||
+        index < 0) {
+      return null;
+    }
+    final offer = offers[index];
+    final phases = offer.pricingPhases;
+    if (phases.isEmpty ||
+        offer.offerIdToken.isEmpty ||
+        offer.installmentPlanDetails != null) {
+      return null;
+    }
+    final renewal = phases.last;
+    final period = plan == 'Monthly' ? 'P1M' : 'P1Y';
+    if (renewal.billingPeriod != period ||
+        renewal.priceAmountMicros <= 0 ||
+        renewal.recurrenceMode.name != 'infiniteRecurring') {
+      return null;
+    }
+    final key = '${offer.basePlanId}/${offer.offerId ?? ''}';
+    if (offer.offerId == null && phases.length == 1) {
+      return (price: renewal.formattedPrice, trial: null, rank: 0, key: key);
+    }
+    final expected = plan == 'Monthly'
+        ? 'monthly-free-trial'
+        : 'annual-free-trial';
+    if (offer.offerId != expected || phases.length != 2) return null;
+    final initial = phases.first;
+    if (initial.priceAmountMicros != 0 ||
+        initial.billingCycleCount != 1 ||
+        initial.recurrenceMode.name != 'finiteRecurring') {
+      return null;
+    }
+    final duration = _trialDuration(initial.billingPeriod);
+    if (duration == null) return null;
+    final interval = plan == 'Monthly' ? 'month' : 'year';
+    return (
+      price: renewal.formattedPrice,
+      trial:
+          '$duration free, then ${renewal.formattedPrice}/$interval. Automatically renews unless canceled.',
+      rank: 1,
+      key: key,
+    );
+  }
 
   // Pending store events are retained only while this process is running.
   // The store/backend must support recovery after app relaunch.
@@ -344,10 +475,15 @@ class BillingService {
         _annualProductId,
         _lifetimeProductId,
       };
+      _productDetailsByPlan.clear();
+      _androidTrialTerms.clear();
+      _iosTrialTerms.clear();
+      if (Platform.isAndroid || Platform.isIOS) _priceCache.clear();
       final response = await _iap.queryProductDetails(ids);
 
       if (response.error != null) {
         debugPrint('Billing product query error: ${response.error}');
+        if (Platform.isAndroid || Platform.isIOS) return;
       }
 
       if (response.notFoundIDs.isNotEmpty) {
@@ -358,10 +494,34 @@ class BillingService {
       for (final product in response.productDetails) {
         final plan = _planForProductId(product.id);
         if (plan != null) {
-          _productDetailsByPlan[plan] = product;
-          _priceCache[plan] = product.price;
+          if (Platform.isAndroid && plan != 'Lifetime') {
+            if (product is! GooglePlayProductDetails) continue;
+            final candidate = _androidOffer(product, plan);
+            if (candidate == null) continue;
+            final previous = _productDetailsByPlan[plan];
+            final existing = previous is GooglePlayProductDetails
+                ? _androidOffer(previous, plan)
+                : null;
+            if (existing != null &&
+                (existing.rank > candidate.rank ||
+                    (existing.rank == candidate.rank &&
+                        existing.key.compareTo(candidate.key) <= 0))) {
+              continue;
+            }
+            _productDetailsByPlan[plan] = product;
+            _priceCache[plan] = candidate.price;
+            if (candidate.trial != null) {
+              _androidTrialTerms[plan] = candidate.trial!;
+            } else {
+              _androidTrialTerms.remove(plan);
+            }
+          } else {
+            _productDetailsByPlan[plan] = product;
+            _priceCache[plan] = product.price;
+          }
         }
       }
+      if (Platform.isIOS) await _loadIOSOffers();
     });
   }
 
@@ -376,6 +536,10 @@ class BillingService {
     _purchaseSub = null;
     _initialized = false;
     _latestStagingProfile = null;
+    _productDetailsByPlan.clear();
+    _androidTrialTerms.clear();
+    _iosTrialTerms.clear();
+    if (Platform.isAndroid || Platform.isIOS) _priceCache.clear();
     // Keep pending purchases and their original account bindings for retries.
   }
 
@@ -406,6 +570,11 @@ class BillingService {
       final available = await _iap.isAvailable();
 
       if (!available) {
+        if (Platform.isIOS) {
+          _productDetailsByPlan.clear();
+          _priceCache.clear();
+          _iosTrialTerms.clear();
+        }
         debugPrint(
           'Billing store temporarily unavailable. '
           'Initialization will be retried.',
@@ -431,6 +600,8 @@ class BillingService {
       final cached = _priceCache[planId];
       if (cached != null && cached.isNotEmpty) return cached;
 
+      if (Platform.isAndroid || Platform.isIOS) return null;
+
       // Fallback: generate a formatted price using NumberFormat for the
       // current locale. We'll use a simple mapping of base amounts here.
       final baseAmounts = <String, double>{
@@ -452,12 +623,23 @@ class BillingService {
   }
 
   /// Initiate a store purchase. Premium is granted only by AWS.
-  static Future<bool> buy(String planId) {
+  static Future<bool> buy(
+    String planId, {
+    String? displayedPrice,
+    String? displayedTrial,
+  }) {
     return AccountOperations.run(() async {
       if (await _verifiedAccountId() == null) return false;
       if (!_initialized) await init();
 
       final available = await _iap.isAvailable();
+      if (available && (Platform.isAndroid || Platform.isIOS)) {
+        await _queryStoreProducts();
+        if (displayedPrice != _priceCache[planId] ||
+            displayedTrial != trialOfferText(planId)) {
+          return false;
+        }
+      }
       final product = _productDetailsByPlan[planId];
 
       // Paid plans must come from a real store product.
@@ -472,10 +654,17 @@ class BillingService {
         throw StateError('An unfinished purchase belongs to another account.');
       }
       _purchaseAccountsByProduct[product.id] = accountId;
-      final purchaseParam = PurchaseParam(
-        productDetails: product,
-        applicationUserName: accountId,
-      );
+      final purchaseParam =
+          Platform.isAndroid && product is GooglePlayProductDetails
+          ? GooglePlayPurchaseParam(
+              productDetails: product,
+              applicationUserName: accountId,
+              offerToken: product.offerToken,
+            )
+          : PurchaseParam(
+              productDetails: product,
+              applicationUserName: accountId,
+            );
       // Subscriptions are purchased through buyNonConsumable in this plugin API.
       try {
         final started = await _iap.buyNonConsumable(
@@ -560,6 +749,6 @@ class BillingService {
   }
 
   /// Trial access must come from a verified store entitlement.
-  static bool isTrialActive() => false;
-  static DateTime? trialExpiry() => null;
+  static bool isTrialActive() => trialExpiry() != null;
+  static DateTime? trialExpiry() => DatabaseService.verifiedTrialExpiry;
 }

@@ -2,10 +2,12 @@
 import UIKit
 import Flutter
 import UserNotifications
+import StoreKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private var notificationChannel: FlutterMethodChannel?
+  private var trialChannel: FlutterMethodChannel?
   
   override func application(
     _ application: UIApplication,
@@ -24,6 +26,7 @@ import UserNotifications
     
     // Set up method channel for APNS token communication
     if let controller = window?.rootViewController as? FlutterViewController {
+      configureTrialChannel(controller.binaryMessenger)
       notificationChannel = FlutterMethodChannel(
         name: "com.dhdsoftware.cashsense/notifications",
         binaryMessenger: controller.binaryMessenger
@@ -43,6 +46,58 @@ import UserNotifications
     application.registerForRemoteNotifications()
     
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func configureTrialChannel(_ messenger: FlutterBinaryMessenger) {
+    trialChannel = FlutterMethodChannel(
+      name: "com.dhdsoftware.cashsense/subscription_offers",
+      binaryMessenger: messenger
+    )
+    trialChannel?.setMethodCallHandler { call, result in
+      guard call.method == "subscriptionOffers" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard #available(iOS 15.0, *) else {
+        result(FlutterError(code: "UNAVAILABLE", message: "StoreKit 2 unavailable", details: nil))
+        return
+      }
+      Task { @MainActor in
+        do {
+          let ids = ["cashsense.app.premium.monthly", "cashsense.app.premium.annual"]
+          let products = try await Product.products(for: ids)
+          var rows: [String: [String: Any]] = [:]
+          for product in products {
+            guard let subscription = product.subscription,
+                  product.price > 0 else { continue }
+            let renewal = subscription.subscriptionPeriod
+            let monthly = product.id == ids[0]
+            guard renewal.value == 1,
+                  renewal.unit == (monthly ? .month : .year) else { continue }
+            var row: [String: Any] = ["price": product.displayPrice]
+            if let offer = subscription.introductoryOffer,
+               await subscription.isEligibleForIntroOffer {
+              // Do not mislabel a discounted paid introductory offer as a free trial.
+              guard offer.paymentMode == .freeTrial, offer.price == 0,
+                    offer.periodCount == 1, offer.period.value > 0 else { continue }
+              let unit: String
+              switch offer.period.unit {
+              case .day: unit = "D"
+              case .week: unit = "W"
+              case .month: unit = "M"
+              case .year: unit = "Y"
+              @unknown default: continue
+              }
+              row["trialPeriod"] = "P\(offer.period.value)\(unit)"
+            }
+            rows[product.id] = row
+          }
+          result(rows)
+        } catch {
+          result(FlutterError(code: "STORE_QUERY_FAILED", message: "Unable to load subscription offers", details: nil))
+        }
+      }
+    }
   }
 
   override func applicationDidBecomeActive(_ application: UIApplication) {

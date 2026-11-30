@@ -12,7 +12,7 @@ void main() {
     String user = 'account-a',
   }) => {
     'userId': user,
-    'paidEntitlement': {
+    'paidEntitlement': <String, dynamic>{
       'storeVerified': verified,
       'platform': platform,
       'productId': product,
@@ -109,4 +109,26 @@ void main() {
       'Monthly',
     ),
   );
+  test('verified trial metadata is bounded by store expiry', () {
+    final p = profile();
+    final paid = p['paidEntitlement'] as Map<String, dynamic>;
+    paid.addAll({'isTrial': true, 'trialEndsAt': now + 50});
+    final entitlement = parse(p)!;
+    expect(entitlement.trialActiveAt(now), isTrue);
+    expect(entitlement.trialActiveAt(now + 50), isFalse);
+    paid['trialEndsAt'] = now + 101;
+    expect(parse(p)!.trialActiveAt(now), isFalse);
+    paid['trialEndsAt'] = 'invalid';
+    expect(parse(p)!.trialActiveAt(now), isFalse);
+    paid.addAll({'isTrial': false, 'trialEndsAt': now + 50});
+    expect(parse(p)!.trialActiveAt(now), isFalse);
+  });
+  test('lifetime ignores trial metadata', () {
+    final p = profile(product: 'cashsense.app.premium.lifetime');
+    (p['paidEntitlement'] as Map<String, dynamic>).addAll({
+      'isTrial': true,
+      'trialEndsAt': now + 50,
+    });
+    expect(parse(p)!.trialActiveAt(now), isFalse);
+  });
 }

@@ -1,10 +1,19 @@
 /// Parses only the server's independently verified paid entitlement.
 class PaidEntitlement {
-  const PaidEntitlement(this.plan, this.until, this.environment);
+  const PaidEntitlement(
+    this.plan,
+    this.until,
+    this.environment, {
+    this.trialEndsAt = 0,
+  });
 
   final String plan;
   final int until;
   final String environment;
+  final int trialEndsAt;
+
+  bool trialActiveAt(int now) =>
+      plan != 'Lifetime' && trialEndsAt > now && trialEndsAt <= until;
 
   static PaidEntitlement? fromProfile(
     Map<String, dynamic> profile, {
@@ -38,7 +47,19 @@ class PaidEntitlement {
     };
     final plan = products[platform]?[product];
     if (plan == null) return null;
-    return PaidEntitlement(plan, until, environment as String);
+    final trialEnd = paid['trialEndsAt'];
+    final validTrial =
+        plan != 'Lifetime' &&
+        paid['isTrial'] == true &&
+        trialEnd is int &&
+        trialEnd > now &&
+        trialEnd <= until;
+    return PaidEntitlement(
+      plan,
+      until,
+      environment as String,
+      trialEndsAt: validTrial ? trialEnd : 0,
+    );
   }
 
   bool permits({required int now, required bool sandboxAuthorized}) =>

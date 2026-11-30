@@ -5,7 +5,7 @@
   "packages": [
     {
       "name": "cashsenseflutter",
-      "version": "2.3.37+70",
+      "version": "2.3.38+71",
       "dependencies": [
         "amplify_api",
         "amplify_auth_cognito",
@@ -34,6 +34,7 @@
         "home_widget",
         "http",
         "in_app_purchase",
+        "in_app_purchase_android",
         "intl",
         "local_auth",
         "material_design_icons_flutter",
@@ -401,6 +402,16 @@
       "version": "0.1.0",
       "dependencies": [
         "flutter"
+      ]
+    },
+    {
+      "name": "in_app_purchase_android",
+      "version": "0.5.0",
+      "dependencies": [
+        "collection",
+        "flutter",
+        "in_app_purchase_platform_interface",
+        "meta"
       ]
     },
     {
@@ -1474,16 +1485,6 @@
       ]
     },
     {
-      "name": "in_app_purchase_storekit",
-      "version": "0.4.8+1",
-      "dependencies": [
-        "collection",
-        "flutter",
-        "in_app_purchase_platform_interface",
-        "json_annotation"
-      ]
-    },
-    {
       "name": "in_app_purchase_platform_interface",
       "version": "1.4.0",
       "dependencies": [
@@ -1492,13 +1493,13 @@
       ]
     },
     {
-      "name": "in_app_purchase_android",
-      "version": "0.5.0",
+      "name": "in_app_purchase_storekit",
+      "version": "0.4.8+1",
       "dependencies": [
         "collection",
         "flutter",
         "in_app_purchase_platform_interface",
-        "meta"
+        "json_annotation"
       ]
     },
     {
