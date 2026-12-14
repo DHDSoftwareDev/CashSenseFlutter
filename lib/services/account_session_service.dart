@@ -15,6 +15,25 @@ import 'home_screen_widget_service.dart';
 
 class AccountSessionService {
   static String? _openedKey;
+
+  /// Returns the authentication state of the verified open profile.
+  /// Never treats an unavailable session as a guest account.
+  static Future<bool> verifiedOpenedSignInState() async {
+    final opened = _openedKey;
+
+    if (opened == null) {
+      throw StateError('No verified account is open.');
+    }
+
+    final current = await currentKey();
+
+    if (current != opened || _openedKey != opened) {
+      throw StateError('Authentication does not match the open account.');
+    }
+
+    return opened != AccountStorage.keyFor(null);
+  }
+
   static String? _preparedKey;
   static Future<void>? _transition;
   static bool _managedAuthChange = false;
@@ -33,8 +52,35 @@ class AccountSessionService {
     }
   }
 
+  /// Retry temporary authentication failures without
+  /// clearing credentials or assuming the user signed out.
+  static Future<AuthSession> _fetchSessionWithRetry() async {
+    const delays = [Duration(milliseconds: 500), Duration(seconds: 2)];
+
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await Amplify.Auth.fetchAuthSession();
+      } on SignedOutException {
+        rethrow;
+      } on SessionExpiredException {
+        rethrow;
+      } on AuthException catch (e) {
+        if (attempt >= delays.length) {
+          rethrow;
+        }
+
+        debugPrint(
+          'Authentication verification retry '
+          '${attempt + 1}: ${e.runtimeType}',
+        );
+
+        await Future<void>.delayed(delays[attempt]);
+      }
+    }
+  }
+
   static Future<String> currentKey() async {
-    final session = await Amplify.Auth.fetchAuthSession();
+    final session = await _fetchSessionWithRetry();
     if (!session.isSignedIn) {
       return AccountStorage.keyFor(null);
     }
@@ -193,6 +239,46 @@ class AccountSessionService {
     );
   }
 
+  static bool _recoveringExpiredSession = false;
+
+  /// Attempt to recover an expired session before changing profiles.
+  static Future<void> _recoverExpiredSession() async {
+    if (_recoveringExpiredSession || _managedAuthChange) {
+      return;
+    }
+
+    _recoveringExpiredSession = true;
+
+    try {
+      final session = await Amplify.Auth.fetchAuthSession(
+        options: const FetchAuthSessionOptions(forceRefresh: true),
+      );
+
+      if (_managedAuthChange) return;
+
+      if (session.isSignedIn) {
+        await enforceCurrentAccount();
+        await refreshSecureAuthorization();
+
+        debugPrint('Authentication session recovered.');
+      } else {
+        await enforceCurrentAccount();
+      }
+    } on SignedOutException {
+      if (!_managedAuthChange) {
+        await enforceCurrentAccount();
+      }
+    } on SessionExpiredException {
+      if (!_managedAuthChange) {
+        await enforceCurrentAccount();
+      }
+    } catch (e) {
+      debugPrint('Session recovery deferred: ${e.runtimeType}');
+    } finally {
+      _recoveringExpiredSession = false;
+    }
+  }
+
   static void watchSession() {
     if (_watching) {
       return;
@@ -206,9 +292,18 @@ class AccountSessionService {
         SecureAuthorizationService.instance.clearSession();
       }
       if (!_managedAuthChange &&
+          event.type == AuthHubEventType.sessionExpired) {
+        unawaited(
+          _recoverExpiredSession().catchError((Object e) {
+            debugPrint('Session recovery failed: ${e.runtimeType}');
+          }),
+        );
+        return;
+      }
+
+      if (!_managedAuthChange &&
           (event.type == AuthHubEventType.signedIn ||
-              event.type == AuthHubEventType.signedOut ||
-              event.type == AuthHubEventType.sessionExpired)) {
+              event.type == AuthHubEventType.signedOut)) {
         unawaited(
           enforceCurrentAccount().catchError((Object e) {
             debugPrint('Authentication transition failed: $e');
@@ -250,18 +345,53 @@ class AccountSessionService {
     }
     if (key != AccountStorage.keyFor(null)) {
       final user = await Amplify.Auth.getCurrentUser();
-      if (await UserAuthService.getCurrentUserId() != user.userId) {
+      if (AccountStorage.keyFor(user.userId) != key) {
+        throw StateError('Account changed before profile preparation.');
+      }
+
+      final cached = await UserAuthService.getUserInfo();
+      final sameUser = cached['userId'] == user.userId;
+
+      String email = sameUser ? (cached['email'] ?? '') : '';
+      String displayName = sameUser ? (cached['displayName'] ?? '') : '';
+
+      // Profile metadata is not required to establish account ownership.
+      try {
+        final attributes = await Amplify.Auth.fetchUserAttributes().timeout(
+          const Duration(seconds: 8),
+        );
+
+        String attribute(AuthUserAttributeKey field) => attributes
+            .where((a) => a.userAttributeKey == field)
+            .map((a) => a.value)
+            .join();
+
+        final remoteEmail = attribute(AuthUserAttributeKey.email);
+        final remoteName = attribute(AuthUserAttributeKey.name);
+
+        if (remoteEmail.trim().isNotEmpty) {
+          email = remoteEmail;
+        }
+        if (remoteName.trim().isNotEmpty) {
+          displayName = remoteName;
+        }
+      } catch (e) {
+        debugPrint('Account profile refresh deferred: ${e.runtimeType}');
+      }
+
+      // Never trust cached metadata as authentication evidence.
+      if (await currentKey() != key) {
+        throw StateError('Account changed during profile preparation.');
+      }
+
+      if (!sameUser) {
         await UserAuthService.logout();
       }
-      final attributes = await Amplify.Auth.fetchUserAttributes();
-      String attribute(AuthUserAttributeKey field) => attributes
-          .where((a) => a.userAttributeKey == field)
-          .map((a) => a.value)
-          .join();
+
       await UserAuthService.saveUserInfo(
         userId: user.userId,
-        email: attribute(AuthUserAttributeKey.email),
-        displayName: attribute(AuthUserAttributeKey.name),
+        email: email,
+        displayName: displayName,
       );
     } else {
       await UserAuthService.logout();
@@ -389,18 +519,76 @@ class AccountSessionService {
     }
   }
 
-  static void showStartupFailure() {
+  static void showStartupFailure({Future<void> Function()? onRetry}) {
+    bool retrying = false;
+
     runApp(
-      const MaterialApp(
+      MaterialApp(
         debugShowCheckedModeBanner: false,
         home: Scaffold(
           body: SafeArea(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Center(
-                child: Text(
-                  'CashSense could not safely open this account. Your existing files were kept. Close the app and contact support before clearing data or reinstalling.',
-                  textAlign: TextAlign.center,
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.lock_outline, size: 48),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'Unable to open CashSense',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'We could not verify or safely open your account. '
+                          'Your saved records have been kept. '
+                          'Check your connection and try again.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 24),
+                        if (retrying)
+                          const CircularProgressIndicator()
+                        else
+                          ElevatedButton(
+                            onPressed: onRetry == null
+                                ? null
+                                : () async {
+                                    if (retrying) return;
+                                    setState(() => retrying = true);
+
+                                    try {
+                                      await onRetry();
+                                    } catch (e) {
+                                      debugPrint(
+                                        'Startup retry failed: '
+                                        '${e.runtimeType}',
+                                      );
+                                    } finally {
+                                      if (context.mounted) {
+                                        setState(() => retrying = false);
+                                      }
+                                    }
+                                  },
+                            child: const Text('Try Again'),
+                          ),
+                        const SizedBox(height: 20),
+                        const Text(
+                          'If the problem continues, contact '
+                          'support@dhdsoftware.com. Do not clear '
+                          'your app data or reinstall CashSense.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

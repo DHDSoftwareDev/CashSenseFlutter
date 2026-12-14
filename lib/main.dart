@@ -62,17 +62,55 @@ void main() async {
     timeout: const Duration(seconds: 12),
   );
 
+  await _openStartupAccount();
+}
+
+bool _startupAccountRunning = false;
+
+Future<void> _retryStartupAccount() async {
+  if (_startupAccountRunning) return;
+  _startupAccountRunning = true;
+
+  try {
+    AccountOperations.pause();
+    await AccountOperations.drain();
+
+    AccountSessionService.onProfileClosing?.call();
+    AccountSessionService.onProfileClosing = null;
+
+    await DatabaseService.closeForAccountChange();
+    AccountOperations.nextGeneration();
+
+    if (!Amplify.isConfigured) {
+      await _configureAmplify();
+    }
+
+    await _openStartupAccount();
+  } catch (e, stackTrace) {
+    debugPrint('Startup recovery stopped: ${e.runtimeType}');
+    debugPrintStack(stackTrace: stackTrace);
+    AccountOperations.pause();
+
+    AccountSessionService.showStartupFailure(onRetry: _retryStartupAccount);
+  } finally {
+    _startupAccountRunning = false;
+  }
+}
+
+Future<void> _openStartupAccount() async {
   // Initialize database with error handling BEFORE services that depend on it
   try {
     final profile = await AccountSessionService.prepare();
-    await _initDatabase(profile.path);
+    await AccountOperations.maintain(() => _initDatabase(profile.path));
     await AccountSessionService.markProfileOpened();
+    AccountOperations.resume();
     AccountSessionService.onProfileOpened = _mountAccountApp;
     AccountSessionService.watchSession();
   } catch (e, stackTrace) {
     debugPrint('Account storage startup stopped: $e');
     debugPrintStack(stackTrace: stackTrace);
-    AccountSessionService.showStartupFailure();
+    AccountOperations.pause();
+    AccountSessionService.showStartupFailure(onRetry: _retryStartupAccount);
     return;
   }
 
@@ -88,18 +126,22 @@ void main() async {
     debugPrint('✅ Notification handlers initialized');
   });
 
-  await _mountAccountApp();
+  try {
+    await _mountAccountApp();
+  } catch (e, stackTrace) {
+    debugPrint('Verified account mounting deferred: ${e.runtimeType}');
+    debugPrintStack(stackTrace: stackTrace);
+    AccountOperations.pause();
+    AccountOperations.pause();
+    AccountSessionService.showStartupFailure(onRetry: _retryStartupAccount);
+  }
 }
 
 Future<void> _mountAccountApp() async {
   // Decide initial home: show auth screens at startup when enabled and user not signed in
+  // Never interpret a failed authentication check as a logout.
   final bool isSignedIn =
-      await _safeInitValue<bool>(
-        'Check Cognito sign-in',
-        () => CognitoService.isSignedIn(),
-        timeout: const Duration(seconds: 8),
-      ) ??
-      false;
+      await AccountSessionService.verifiedOpenedSignInState();
 
   final shouldShowLogin = !isSignedIn;
   final Widget initialHome = shouldShowLogin
