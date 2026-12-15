@@ -80,6 +80,9 @@ PODS:
   - Firebase/Performance (11.15.0):
     - Firebase/CoreOnly
     - FirebasePerformance (~> 11.15.0)
+  - Firebase/RemoteConfig (11.15.0):
+    - Firebase/CoreOnly
+    - FirebaseRemoteConfig (~> 11.15.0)
   - firebase_analytics (11.6.0):
     - Firebase/AnalyticsWithoutAdIdSupport (= 11.15.0)
     - firebase_core
@@ -97,6 +100,10 @@ PODS:
     - Flutter
   - firebase_performance (0.10.1-10):
     - Firebase/Performance (= 11.15.0)
+    - firebase_core
+    - Flutter
+  - firebase_remote_config (5.5.0):
+    - Firebase/RemoteConfig (= 11.15.0)
     - firebase_core
     - Flutter
   - FirebaseABTesting (11.15.0):
@@ -284,6 +291,7 @@ DEPENDENCIES:
   - firebase_crashlytics (from `.symlinks/plugins/firebase_crashlytics/ios`)
   - firebase_messaging (from `.symlinks/plugins/firebase_messaging/ios`)
   - firebase_performance (from `.symlinks/plugins/firebase_performance/ios`)
+  - firebase_remote_config (from `.symlinks/plugins/firebase_remote_config/ios`)
   - Flutter (from `Flutter`)
   - flutter_native_splash (from `.symlinks/plugins/flutter_native_splash/ios`)
   - flutter_native_timezone (from `.symlinks/plugins/flutter_native_timezone/ios`)
@@ -360,6 +368,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/firebase_messaging/ios"
   firebase_performance:
     :path: ".symlinks/plugins/firebase_performance/ios"
+  firebase_remote_config:
+    :path: ".symlinks/plugins/firebase_remote_config/ios"
   Flutter:
     :path: Flutter
   flutter_native_splash:
@@ -413,6 +423,7 @@ SPEC CHECKSUMS:
   firebase_crashlytics: 986773c0c7ea4c3f5a4ead141b58522fcd9dfdb1
   firebase_messaging: bf6697c61f31c7cc0f654131212ff04c0115c2c7
   firebase_performance: b0cb1c655dc8c5d2e191554d58683a7dde8ce17d
+  firebase_remote_config: 395d35aa770405fd0121c97382671371ea00734a
   FirebaseABTesting: 5e9d432834aebf27ab72100d37af44dfbe8d82f7
   FirebaseAnalytics: 6433dfd311ba78084fc93bdfc145e8cb75740eae
   FirebaseCore: efb3893e5b94f32b86e331e3bd6dadf18b66568e
