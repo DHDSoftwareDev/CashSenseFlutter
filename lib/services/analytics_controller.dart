@@ -51,9 +51,9 @@ class AnalyticsController {
     unawaited(refresh());
   }
 
-  // Unknown until a reliable regional policy source
-  // has been implemented and verified.
-  static const _regionalRule = AnalyticsRegionalRule.unknown;
+  // Worldwide explicit opt-in policy.
+  // Analytics requires affirmative permission regardless of region.
+  static const _regionalRule = AnalyticsRegionalRule.consentRequired;
 
   static bool get _eligible =>
       _started &&
