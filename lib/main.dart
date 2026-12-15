@@ -17,6 +17,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'services/analytics_controller.dart';
+import 'services/crashlytics_controller.dart';
 import 'services/privacy_consent_service.dart';
 import 'services/database_service.dart';
 import 'services/account_session_service.dart';
@@ -122,6 +123,9 @@ Future<void> _openStartupAccount() async {
   // Initialize Firebase early so Firebase-dependent services can use it
   await _safeInitStep('Firebase initialization', () async {
     await Firebase.initializeApp();
+
+    // Keep crash diagnostics isolated from app startup.
+    unawaited(CrashlyticsController.initialize());
     debugPrint('✅ Firebase initialized');
     // Initialize Firebase message handlers right after Firebase is set up
     await NotificationHandlerService.initializeMessageHandlers();
