@@ -8,10 +8,12 @@ class AnalyticsService {
   AnalyticsService._();
 
   static bool _enabled = false;
+  static int _collectionRevision = 0;
 
   static bool get enabled => _enabled;
 
   static void blockEvents() {
+    _collectionRevision++;
     _enabled = false;
   }
 
@@ -51,6 +53,7 @@ class AnalyticsService {
     required bool internalUser,
     bool debugTesting = false,
   }) async {
+    final revision = ++_collectionRevision;
     _enabled = false;
 
     if (!supported || Firebase.apps.isEmpty) return;
@@ -73,7 +76,20 @@ class AnalyticsService {
       );
 
       if (shouldEnable) {
+        if (revision != _collectionRevision) {
+          await analytics.setAnalyticsCollectionEnabled(false);
+          await analytics.setConsent(analyticsStorageConsentGranted: false);
+          return;
+        }
+
         await analytics.setAnalyticsCollectionEnabled(true);
+
+        if (revision != _collectionRevision) {
+          await analytics.setAnalyticsCollectionEnabled(false);
+          await analytics.setConsent(analyticsStorageConsentGranted: false);
+          return;
+        }
+
         _enabled = true;
       }
     } catch (_) {
@@ -98,6 +114,7 @@ class AnalyticsService {
         AccountOperations.paused ||
         authorization.userId == null ||
         !authorization.hasValidLease ||
+        authorization.isRefreshing ||
         authorization.canUseTestingTools) {
       return;
     }

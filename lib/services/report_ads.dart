@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'database_service.dart';
+import 'privacy_consent_service.dart';
 
 class ReportAds {
   static bool get available =>
@@ -16,12 +17,12 @@ class ReportAds {
 
   static bool get eligible => available && DatabaseService.adsAllowed;
 
-  static Future<void>? _consent;
   static DateTime? _lastFullscreen;
   static int _completedReviews = 0;
   static bool _showing = false;
 
-  static final privacyOptionsRequired = ValueNotifier<bool>(false);
+  static final privacyOptionsRequired =
+      PrivacyConsentService.privacyOptionsRequired;
 
   static String _unit({required String androidDemo, required String iosDemo}) {
     final isAndroid = defaultTargetPlatform == TargetPlatform.android;
@@ -34,46 +35,31 @@ class ReportAds {
     if (!eligible) return false;
     if (!kReleaseMode) return true;
 
-    await (_consent ??= _updateConsent());
-    return eligible && await ConsentInformation.instance.canRequestAds();
+    if (!await PrivacyConsentService.initialize()) {
+      return false;
+    }
+
+    return eligible && await PrivacyConsentService.canRequestAds();
   }
 
   static Future<bool> canRequestBanner() async {
     if (!DatabaseService.adsAllowed || kIsWeb) return false;
     if (!kReleaseMode) return true;
+
     try {
-      await (_consent ??= _updateConsent()).timeout(
-        const Duration(seconds: 20),
-      );
+      if (!await PrivacyConsentService.initialize()) {
+        return false;
+      }
+
       return DatabaseService.adsAllowed &&
-          await ConsentInformation.instance.canRequestAds();
+          await PrivacyConsentService.canRequestAds();
     } catch (_) {
       return false;
     }
   }
 
-  static Future<void> _updateConsent() async {
-    final completed = Completer<void>();
-    void finish() {
-      if (!completed.isCompleted) completed.complete();
-    }
-
-    ConsentInformation.instance.requestConsentInfoUpdate(
-      ConsentRequestParameters(),
-      () => ConsentForm.loadAndShowConsentFormIfRequired((_) {
-        finish();
-      }),
-      (_) => finish(),
-    );
-    await completed.future;
-    privacyOptionsRequired.value =
-        await ConsentInformation.instance
-            .getPrivacyOptionsRequirementStatus() ==
-        PrivacyOptionsRequirementStatus.required;
-  }
-
   static void showPrivacyOptions() {
-    ConsentForm.showPrivacyOptionsForm((_) {});
+    unawaited(PrivacyConsentService.showPrivacyOptions());
   }
 
   static bool get _interstitialCooldownElapsed {

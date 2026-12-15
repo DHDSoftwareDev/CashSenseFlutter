@@ -17,6 +17,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'services/analytics_controller.dart';
+import 'services/privacy_consent_service.dart';
 import 'services/database_service.dart';
 import 'services/account_session_service.dart';
 import 'services/account_operations.dart';
@@ -426,6 +427,22 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
   bool _isAuthenticating = false;
   bool _showBiometricLockOverlay = false;
   bool _isStartupAuthCheckPending = true;
+  bool _privacyAuthConfirmed = false;
+
+  void _startPrivacyConsentIfUnlocked() {
+    if (!mounted ||
+        _isStartupAuthCheckPending ||
+        !_privacyAuthConfirmed ||
+        _isAuthenticating ||
+        _showBiometricLockOverlay ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+
+    PrivacyConsentService.allowPresentation();
+
+    unawaited(PrivacyConsentService.initialize());
+  }
 
   @override
   void initState() {
@@ -445,18 +462,29 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
       setState(() {
         _isStartupAuthCheckPending = false;
       });
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _startPrivacyConsentIfUnlocked();
+      });
     });
   }
 
   @override
   void dispose() {
+    PrivacyConsentService.blockPresentation();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      PrivacyConsentService.blockPresentation();
+    }
+
     if (state == AppLifecycleState.resumed) {
+      _startPrivacyConsentIfUnlocked();
+
       unawaited(AccountSessionService.refreshMembershipOnResume());
       PushTokenService.resetBadgeCount();
       unawaited(HomeScreenWidgetService.syncNow());
@@ -465,11 +493,15 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
 
   Future<void> _authenticateOnResume() async {
     if (_isAuthenticating) return;
+
+    PrivacyConsentService.blockPresentation();
+    _privacyAuthConfirmed = false;
     _isAuthenticating = true;
 
     try {
       final biometricEnabled = await BiometricAuthService.isBiometricEnabled();
       if (!biometricEnabled) {
+        _privacyAuthConfirmed = true;
         if (mounted && _showBiometricLockOverlay) {
           setState(() {
             _showBiometricLockOverlay = false;
@@ -480,6 +512,8 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
 
       final signedIn = await CognitoService.isSignedIn();
       if (!signedIn) {
+        _privacyAuthConfirmed = true;
+
         if (mounted && _showBiometricLockOverlay) {
           setState(() {
             _showBiometricLockOverlay = false;
@@ -497,6 +531,7 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
       final canUseBiometrics = await BiometricAuthService.canUseBiometrics();
       if (!canUseBiometrics) {
         await BiometricAuthService.setBiometricEnabled(false);
+        _privacyAuthConfirmed = true;
         if (mounted && _showBiometricLockOverlay) {
           setState(() {
             _showBiometricLockOverlay = false;
@@ -512,6 +547,8 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
       if (!mounted) return;
 
       if (unlocked) {
+        _privacyAuthConfirmed = true;
+
         if (_showBiometricLockOverlay) {
           setState(() {
             _showBiometricLockOverlay = false;
@@ -526,6 +563,10 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
       debugPrint('Biometric lock on resume failed: $e');
     } finally {
       _isAuthenticating = false;
+
+      if (mounted) {
+        _startPrivacyConsentIfUnlocked();
+      }
     }
   }
 
@@ -536,6 +577,8 @@ class _AppLifecycleBiometricLockState extends State<AppLifecycleBiometricLock>
   Future<void> _unlockFromOverlay() async {
     if (_isAuthenticating) return;
     await _authenticateOnResume();
+
+    _startPrivacyConsentIfUnlocked();
   }
 
   @override
