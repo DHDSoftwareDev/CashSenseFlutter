@@ -309,5 +309,9 @@
 	<false/>
 	<key>FirebaseAutomaticScreenReportingEnabled</key>
 	<false/>
+	<key>firebase_performance_collection_enabled</key>
+	<false/>
+	<key>firebase_performance_collection_deactivated</key>
+	<true/>
 </dict>
 </plist>
