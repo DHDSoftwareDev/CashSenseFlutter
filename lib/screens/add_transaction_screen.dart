@@ -1,3 +1,5 @@
+import '../services/analytics_service.dart';
+import 'dart:async';
 // ignore_for_file: prefer_collection_literals, curly_braces_in_flow_control_structures, deprecated_member_use, unused_element, unused_local_variable, unnecessary_null_comparison, unused_field, use_build_context_synchronously, prefer_conditional_assignment, unrelated_type_equality_checks, prefer_null_aware_operators, prefer_interpolation_to_compose_strings, dead_code, unnecessary_null_in_if_null_operators
 
 import '../services/account_operations.dart';
@@ -646,6 +648,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             );
                             if (res != null) {
                               await DatabaseService.addAccount(res);
+                              unawaited(
+                                AnalyticsService.event('account_created'),
+                              );
                               final updated = DatabaseService.getAllAccounts();
                               setState2(() {});
                               setState(() {
@@ -769,6 +774,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             );
                             if (res != null) {
                               await DatabaseService.addAccount(res);
+                              unawaited(
+                                AnalyticsService.event('account_created'),
+                              );
                               final updated = DatabaseService.getAllAccounts();
                               setState2(() {});
                               setState(() {
@@ -893,6 +901,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                             );
                             if (res != null) {
                               await DatabaseService.addAccount(res);
+                              unawaited(
+                                AnalyticsService.event('account_created'),
+                              );
                               final updated = DatabaseService.getAllAccounts();
                               setState2(() {});
                               setState(() {
@@ -1934,6 +1945,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               }
             }
           }
+        }
+
+        if (!isEditing) {
+          unawaited(AnalyticsService.event('transaction_added'));
         }
 
         if (mounted) {

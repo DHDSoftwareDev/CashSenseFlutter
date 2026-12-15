@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/analytics_service.dart';
 import 'dashboard_screen.dart';
 import 'transactions_screen.dart';
 import 'categories_screen.dart';
@@ -21,6 +23,24 @@ class MainNavigationScreen extends StatefulWidget {
 class MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
 
+  static const _analyticsScreens = <String>[
+    'dashboard',
+    'transactions',
+    'categories',
+    'reports',
+    'accounts',
+    'payees',
+    'settings',
+  ];
+
+  void _trackAnalyticsScreen(int index) {
+    if (index < 0 || index >= _analyticsScreens.length) {
+      return;
+    }
+
+    unawaited(AnalyticsService.screen(_analyticsScreens[index]));
+  }
+
   late final List<Widget> _screens = [
     const DashboardScreen(),
     const TransactionsScreen(),
@@ -31,7 +51,21 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
     const SettingsScreen(),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _trackAnalyticsScreen(_currentIndex);
+    });
+  }
+
   void _navigateFromDrawer(int index) {
+    if (_currentIndex != index) {
+      _trackAnalyticsScreen(index);
+    }
+
     setState(() {
       _currentIndex = index;
     });
@@ -283,6 +317,10 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
   // target page is the Transactions index (1), it will pass the accountId
   // to that screen by rebuilding the _screens list entry.
   void navigateToPage(int index, {String? accountId, DateTime? selectedDate}) {
+    if (_currentIndex != index) {
+      _trackAnalyticsScreen(index);
+    }
+
     setState(() {
       _currentIndex = index;
 

@@ -1,3 +1,5 @@
+import '../services/analytics_service.dart';
+import 'dart:async';
 import '../services/account_operations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -153,56 +155,56 @@ class _PayBillScreenState extends State<PayBillScreen> {
   /// are counted and the bill is marked paid when amount due reaches zero.
   Future<void> _recalculateAndPersistBillStatus() {
     return AccountOperations.bind(_accountGeneration, () async {
-    try {
-      final allTransactions = DatabaseService.getAllTransactions();
-      final relatedPayments = allTransactions
-          .where((tx) => _matchesBillOccurrence(tx, widget.occurrenceDate))
-          .toList();
-      double totalPaid = 0.0;
-      for (final tx in relatedPayments) {
-        if (widget.bill.type == BillType.expense) {
-          // For expense bills, expense transactions increase paid amount,
-          // income transactions (refunds) decrease the paid total.
-          totalPaid += (tx.type == TransactionType.expense)
-              ? tx.amount
-              : -tx.amount;
-        } else {
-          // For income bills, income transactions increase paid amount,
-          // expense transactions (refunds/chargebacks) decrease it.
-          totalPaid += (tx.type == TransactionType.income)
-              ? tx.amount
-              : -tx.amount;
+      try {
+        final allTransactions = DatabaseService.getAllTransactions();
+        final relatedPayments = allTransactions
+            .where((tx) => _matchesBillOccurrence(tx, widget.occurrenceDate))
+            .toList();
+        double totalPaid = 0.0;
+        for (final tx in relatedPayments) {
+          if (widget.bill.type == BillType.expense) {
+            // For expense bills, expense transactions increase paid amount,
+            // income transactions (refunds) decrease the paid total.
+            totalPaid += (tx.type == TransactionType.expense)
+                ? tx.amount
+                : -tx.amount;
+          } else {
+            // For income bills, income transactions increase paid amount,
+            // expense transactions (refunds/chargebacks) decrease it.
+            totalPaid += (tx.type == TransactionType.income)
+                ? tx.amount
+                : -tx.amount;
+          }
         }
-      }
-      final newStatus = _statusForTotalPaid(totalPaid);
+        final newStatus = _statusForTotalPaid(totalPaid);
 
-      // Persist occurrence-level status instead of editing the top-level Bill.
-      final existing = DatabaseService.getBillOccurrenceStatus(
-        widget.bill.id,
-        widget.occurrenceDate,
-      );
-      final bool existingIsPaid = existing != null
-          ? (existing['isPaid'] as bool)
-          : false;
-      final PaymentStatus existingStatus = existing != null
-          ? (existing['paymentStatus'] as PaymentStatus)
-          : widget.bill.paymentStatus ?? PaymentStatus.unpaid;
-      if (existingIsPaid != (newStatus == PaymentStatus.paid) ||
-          existingStatus != newStatus) {
-        await DatabaseService.setBillOccurrenceStatus(
+        // Persist occurrence-level status instead of editing the top-level Bill.
+        final existing = DatabaseService.getBillOccurrenceStatus(
           widget.bill.id,
           widget.occurrenceDate,
-          newStatus == PaymentStatus.paid,
-          newStatus,
         );
-        if (newStatus == PaymentStatus.paid) {
-          _refreshBillReminders();
+        final bool existingIsPaid = existing != null
+            ? (existing['isPaid'] as bool)
+            : false;
+        final PaymentStatus existingStatus = existing != null
+            ? (existing['paymentStatus'] as PaymentStatus)
+            : widget.bill.paymentStatus ?? PaymentStatus.unpaid;
+        if (existingIsPaid != (newStatus == PaymentStatus.paid) ||
+            existingStatus != newStatus) {
+          await DatabaseService.setBillOccurrenceStatus(
+            widget.bill.id,
+            widget.occurrenceDate,
+            newStatus == PaymentStatus.paid,
+            newStatus,
+          );
+          if (newStatus == PaymentStatus.paid) {
+            _refreshBillReminders();
+          }
         }
+      } catch (_) {
+        // Swallow errors - non-critical. UI will still reflect computed status.
       }
-    } catch (_) {
-      // Swallow errors - non-critical. UI will still reflect computed status.
-    }
-      });
+    });
   }
 
   PaymentStatus _statusForTotalPaid(double totalPaid) {
@@ -317,189 +319,193 @@ class _PayBillScreenState extends State<PayBillScreen> {
 
   Future<void> _handlePay() {
     return AccountOperations.bind(_accountGeneration, () async {
-    if (_isSaving) return;
-    FocusScope.of(context).unfocus();
-    if (!_formKey.currentState!.validate()) return;
+      if (_isSaving) return;
+      FocusScope.of(context).unfocus();
+      if (!_formKey.currentState!.validate()) return;
 
-    // Strip out any non-numeric characters (currency symbols, spaces, etc.) before parsing
-    final cleanedAmountText = _amountController.text.replaceAll(
-      RegExp(r'[^0-9\.]'),
-      '',
-    );
-    final amount = double.tryParse(cleanedAmountText);
-    if (amount == null || amount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please enter a valid amount'),
-          backgroundColor: Colors.blueGrey[400],
-        ),
+      // Strip out any non-numeric characters (currency symbols, spaces, etc.) before parsing
+      final cleanedAmountText = _amountController.text.replaceAll(
+        RegExp(r'[^0-9\.]'),
+        '',
       );
-      return;
-    }
-
-    if (_selectedAccountId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please select an account'),
-          backgroundColor: Colors.blueGrey[400],
-        ),
-      );
-      return;
-    }
-
-    setState(() => _isSaving = true);
-    try {
-      // Validate splits if present
-      if (_splits.isNotEmpty && !validateSplitsEqualAmount(_splits, amount)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Split amounts must equal the payment amount'),
-              backgroundColor: Colors.redAccent,
-            ),
-          );
-        }
+      final amount = double.tryParse(cleanedAmountText);
+      if (amount == null || amount <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Please enter a valid amount'),
+            backgroundColor: Colors.blueGrey[400],
+          ),
+        );
         return;
       }
-      // Build description with unique format: "Payment for (BillName) (DueDate)"
-      final counterpartyName = _resolveCounterpartyName();
 
-      final paymentForInput = _paymentForController.text.trim();
-      final paymentForValue = paymentForInput.isNotEmpty
-          ? paymentForInput
-          : _buildAutoPaymentFor(counterpartyName: counterpartyName);
-      final desc = 'Payment for $paymentForValue';
+      if (_selectedAccountId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Please select an account'),
+            backgroundColor: Colors.blueGrey[400],
+          ),
+        );
+        return;
+      }
 
-      final lookupsState = context.read<LookupsState>();
-      final categoryLookup = widget.bill.categoryId != null
-          ? lookupsState.categoriesById[widget.bill.categoryId!]
-          : null;
-      final payeeLookup = widget.bill.payeeId != null
-          ? lookupsState.payeesById[widget.bill.payeeId!]
-          : null;
+      setState(() => _isSaving = true);
+      try {
+        // Validate splits if present
+        if (_splits.isNotEmpty && !validateSplitsEqualAmount(_splits, amount)) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Split amounts must equal the payment amount'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
+          return;
+        }
+        // Build description with unique format: "Payment for (BillName) (DueDate)"
+        final counterpartyName = _resolveCounterpartyName();
 
-      // Use only the user-provided notes for the transaction. Do not inject account info.
-      final userNote = _notesController.text.trim();
-      final String? finalNote = userNote.isNotEmpty ? userNote : null;
+        final paymentForInput = _paymentForController.text.trim();
+        final paymentForValue = paymentForInput.isNotEmpty
+            ? paymentForInput
+            : _buildAutoPaymentFor(counterpartyName: counterpartyName);
+        final desc = 'Payment for $paymentForValue';
 
-      final txType = widget.bill.type == BillType.income
-          ? TransactionType.income
-          : TransactionType.expense;
+        final lookupsState = context.read<LookupsState>();
+        final categoryLookup = widget.bill.categoryId != null
+            ? lookupsState.categoriesById[widget.bill.categoryId!]
+            : null;
+        final payeeLookup = widget.bill.payeeId != null
+            ? lookupsState.payeesById[widget.bill.payeeId!]
+            : null;
 
-      if (isLikelyDuplicateBillPayment(
-        transactions: DatabaseService.getAllTransactions(),
-        billId: widget.bill.id,
-        occurrenceDate: widget.occurrenceDate,
-        paymentDate: _paymentDate,
-        amount: amount,
-        type: txType,
-        accountId: _selectedAccountId,
-        description: desc,
-        paymentFor: paymentForValue,
-      )) {
+        // Use only the user-provided notes for the transaction. Do not inject account info.
+        final userNote = _notesController.text.trim();
+        final String? finalNote = userNote.isNotEmpty ? userNote : null;
+
+        final txType = widget.bill.type == BillType.income
+            ? TransactionType.income
+            : TransactionType.expense;
+
+        if (isLikelyDuplicateBillPayment(
+          transactions: DatabaseService.getAllTransactions(),
+          billId: widget.bill.id,
+          occurrenceDate: widget.occurrenceDate,
+          paymentDate: _paymentDate,
+          amount: amount,
+          type: txType,
+          accountId: _selectedAccountId,
+          description: desc,
+          paymentFor: paymentForValue,
+        )) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text('This payment was already saved.'),
+                backgroundColor: Colors.blueGrey[400],
+              ),
+            );
+          }
+          return;
+        }
+
+        // Create transaction for the payment, set billId and unique id
+        final transaction = Transaction(
+          id: const Uuid().v4(),
+          amount: amount,
+          categoryId: widget.bill.categoryId ?? '',
+          categoryName:
+              categoryLookup?.name ??
+              (widget.bill.categoryId != null
+                  ? DatabaseService.getCategoryById(
+                      widget.bill.categoryId!,
+                    )?.name
+                  : null),
+          type: txType,
+          description: desc,
+          date: _paymentDate,
+          updatedAt: DateTime.now(),
+          note: finalNote,
+          paymentFor: paymentForValue,
+          accountId: _selectedAccountId,
+          cleared: false,
+          payeeId: widget.bill.payeeId,
+          payeeName: payeeLookup?.name ?? counterpartyName,
+          billId: widget.bill.id,
+          occurrenceDate: widget.occurrenceDate,
+          splitsJson: (_useSplits && _splits.isNotEmpty)
+              ? jsonEncode(_splits)
+              : null,
+          showInReports: _showInReports,
+        );
+
+        await DatabaseService.addTransaction(transaction);
+
+        // Update account balance
+        if (_selectedAccountId != null) {
+          final account = DatabaseService.getAccountById(_selectedAccountId!);
+          if (account != null) {
+            // Update account based on transaction type (income increases, expense decreases)
+            final newBalance = widget.bill.type == BillType.income
+                ? account.balance + amount
+                : account.balance - amount;
+            final updatedAccount = account.copyWith(balance: newBalance);
+            await DatabaseService.updateAccount(updatedAccount);
+          }
+        }
+
+        // Calculate total paid and amount due for this specific bill occurrence
+        final allTransactions = DatabaseService.getAllTransactions();
+        final relatedPayments = allTransactions
+            .where((tx) => _matchesBillOccurrence(tx, widget.occurrenceDate))
+            .toList();
+        double totalPaid2 = 0.0;
+        for (final tx in relatedPayments) {
+          if (widget.bill.type == BillType.expense) {
+            totalPaid2 += (tx.type == TransactionType.expense)
+                ? tx.amount
+                : -tx.amount;
+          } else {
+            totalPaid2 += (tx.type == TransactionType.income)
+                ? tx.amount
+                : -tx.amount;
+          }
+        }
+        final totalPaid = totalPaid2;
+        final newStatus = _statusForTotalPaid(totalPaid);
+        // Persist occurrence-level status instead of editing top-level Bill
+        await DatabaseService.setBillOccurrenceStatus(
+          widget.bill.id,
+          widget.occurrenceDate,
+          newStatus == PaymentStatus.paid,
+          newStatus,
+        );
+
+        unawaited(AnalyticsService.event('transaction_added'));
+
+        if (mounted) {
+          // Notify dashboard/calendar to refresh immediately
+          DatabaseService.billsVersion.value++;
+          DatabaseService.transactionsVersion.value++;
+          _refreshBillReminders();
+          Navigator.of(context).pop();
+        }
+      } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text('This payment was already saved.'),
+              content: Text('Error processing payment: $e'),
               backgroundColor: Colors.blueGrey[400],
             ),
           );
         }
-        return;
-      }
-
-      // Create transaction for the payment, set billId and unique id
-      final transaction = Transaction(
-        id: const Uuid().v4(),
-        amount: amount,
-        categoryId: widget.bill.categoryId ?? '',
-        categoryName:
-            categoryLookup?.name ??
-            (widget.bill.categoryId != null
-                ? DatabaseService.getCategoryById(widget.bill.categoryId!)?.name
-                : null),
-        type: txType,
-        description: desc,
-        date: _paymentDate,
-        updatedAt: DateTime.now(),
-        note: finalNote,
-        paymentFor: paymentForValue,
-        accountId: _selectedAccountId,
-        cleared: false,
-        payeeId: widget.bill.payeeId,
-        payeeName: payeeLookup?.name ?? counterpartyName,
-        billId: widget.bill.id,
-        occurrenceDate: widget.occurrenceDate,
-        splitsJson: (_useSplits && _splits.isNotEmpty)
-            ? jsonEncode(_splits)
-            : null,
-        showInReports: _showInReports,
-      );
-
-      await DatabaseService.addTransaction(transaction);
-
-      // Update account balance
-      if (_selectedAccountId != null) {
-        final account = DatabaseService.getAccountById(_selectedAccountId!);
-        if (account != null) {
-          // Update account based on transaction type (income increases, expense decreases)
-          final newBalance = widget.bill.type == BillType.income
-              ? account.balance + amount
-              : account.balance - amount;
-          final updatedAccount = account.copyWith(balance: newBalance);
-          await DatabaseService.updateAccount(updatedAccount);
+      } finally {
+        if (mounted) {
+          setState(() => _isSaving = false);
         }
       }
-
-      // Calculate total paid and amount due for this specific bill occurrence
-      final allTransactions = DatabaseService.getAllTransactions();
-      final relatedPayments = allTransactions
-          .where((tx) => _matchesBillOccurrence(tx, widget.occurrenceDate))
-          .toList();
-      double totalPaid2 = 0.0;
-      for (final tx in relatedPayments) {
-        if (widget.bill.type == BillType.expense) {
-          totalPaid2 += (tx.type == TransactionType.expense)
-              ? tx.amount
-              : -tx.amount;
-        } else {
-          totalPaid2 += (tx.type == TransactionType.income)
-              ? tx.amount
-              : -tx.amount;
-        }
-      }
-      final totalPaid = totalPaid2;
-      final newStatus = _statusForTotalPaid(totalPaid);
-      // Persist occurrence-level status instead of editing top-level Bill
-      await DatabaseService.setBillOccurrenceStatus(
-        widget.bill.id,
-        widget.occurrenceDate,
-        newStatus == PaymentStatus.paid,
-        newStatus,
-      );
-
-      if (mounted) {
-        // Notify dashboard/calendar to refresh immediately
-        DatabaseService.billsVersion.value++;
-        DatabaseService.transactionsVersion.value++;
-        _refreshBillReminders();
-        Navigator.of(context).pop();
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error processing payment: $e'),
-            backgroundColor: Colors.blueGrey[400],
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-      });
+    });
   }
 
   @override
@@ -535,44 +541,44 @@ class _PayBillScreenState extends State<PayBillScreen> {
             // SECTION 3: Payment Details
             _buildSectionHeader('Payment Details', Icons.payment),
             const SizedBox(height: 12),
-           _buildPaymentDetailsCard(),
-const SizedBox(height: 24),
+            _buildPaymentDetailsCard(),
+            const SizedBox(height: 24),
 
-SizedBox(
-  width: double.infinity,
-  child: ElevatedButton(
-    onPressed: _isSaving ? null : _handlePay,
-    style: ElevatedButton.styleFrom(
-      minimumSize: const Size.fromHeight(52),
-      backgroundColor: Theme.of(context).colorScheme.primary,
-      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-      textStyle: const TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
-    ),
-    child: _isSaving
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Theme.of(context).colorScheme.onPrimary,
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isSaving ? null : _handlePay,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
+                child: _isSaving
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('Saving...'),
+                        ],
+                      )
+                    : const Text('Save Payment'),
               ),
-              const SizedBox(width: 8),
-              const Text('Saving...'),
-            ],
-          )
-        : const Text('Save Payment'),
-  ),
-),
+            ),
           ],
         ),
       ),
@@ -595,252 +601,232 @@ SizedBox(
     );
   }
 
- Widget _buildTransactionDetailsCard(category) {
-  final colorScheme = Theme.of(context).colorScheme;
+  Widget _buildTransactionDetailsCard(category) {
+    final colorScheme = Theme.of(context).colorScheme;
 
-  // Calculate total amount paid from payment history.
-  final totalPaid = _computeSignedTotalPaidForBill(_paymentHistory);
+    // Calculate total amount paid from payment history.
+    final totalPaid = _computeSignedTotalPaidForBill(_paymentHistory);
 
-  // Calculate remaining balance.
-  final amountDue = widget.bill.amount - totalPaid;
-  final displayAmountDue = amountDue > 0 ? amountDue : 0.0;
+    // Calculate remaining balance.
+    final amountDue = widget.bill.amount - totalPaid;
+    final displayAmountDue = amountDue > 0 ? amountDue : 0.0;
 
-  // Resolve payee/payer name.
-  String billName = _visibleBillText(widget.bill.description);
+    // Resolve payee/payer name.
+    String billName = _visibleBillText(widget.bill.description);
 
-  if (widget.bill.payeeId != null) {
-    final payees = DatabaseService.getAllPayees();
+    if (widget.bill.payeeId != null) {
+      final payees = DatabaseService.getAllPayees();
 
-    final p = payees.firstWhere(
-      (p) => p['id'] == widget.bill.payeeId,
-      orElse: () => <String, dynamic>{},
-    );
+      final p = payees.firstWhere(
+        (p) => p['id'] == widget.bill.payeeId,
+        orElse: () => <String, dynamic>{},
+      );
 
-    if (p.containsKey('name')) {
-      billName = p['name'] as String;
+      if (p.containsKey('name')) {
+        billName = p['name'] as String;
+      }
     }
-  }
 
-  if (billName.isEmpty) {
-    billName = 'Payment';
-  }
+    if (billName.isEmpty) {
+      billName = 'Payment';
+    }
 
-  final categoryName = category?.name ?? 'Uncategorized';
+    final categoryName = category?.name ?? 'Uncategorized';
 
-  final String statusText;
-  final Color statusColor;
-  final Color statusBackground;
+    final String statusText;
+    final Color statusColor;
+    final Color statusBackground;
 
-  if (amountDue <= 0.01) {
-    statusText = 'Paid';
-    statusColor = AppTheme.incomeGreen;
-    statusBackground =
-        AppTheme.incomeGreen.withValues(alpha: 0.12);
-  } else if (totalPaid > 0) {
-    statusText = 'Partially Paid';
-    statusColor = Colors.orange;
-    statusBackground =
-        Colors.orange.withValues(alpha: 0.12);
-  } else {
-    statusText = 'Unpaid';
-    statusColor = AppTheme.expenseRed;
-    statusBackground =
-        AppTheme.expenseRed.withValues(alpha: 0.10);
-  }
+    if (amountDue <= 0.01) {
+      statusText = 'Paid';
+      statusColor = AppTheme.incomeGreen;
+      statusBackground = AppTheme.incomeGreen.withValues(alpha: 0.12);
+    } else if (totalPaid > 0) {
+      statusText = 'Partially Paid';
+      statusColor = Colors.orange;
+      statusBackground = Colors.orange.withValues(alpha: 0.12);
+    } else {
+      statusText = 'Unpaid';
+      statusColor = AppTheme.expenseRed;
+      statusBackground = AppTheme.expenseRed.withValues(alpha: 0.10);
+    }
 
-  final typeText = widget.bill.type == BillType.expense
-      ? 'Expense'
-      : widget.bill.type == BillType.income
-          ? 'Income'
-          : 'Transfer';
+    final typeText = widget.bill.type == BillType.expense
+        ? 'Expense'
+        : widget.bill.type == BillType.income
+        ? 'Income'
+        : 'Transfer';
 
-  return Card(
-    margin: EdgeInsets.zero,
-    elevation: 0,
-    color: colorScheme.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
       ),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: category != null
-                      ? category.color.withValues(alpha: 0.14)
-                      : colorScheme.surfaceContainerHighest,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: category != null
-                    ? category.displayEmoji != null
-                        ? Text(
-                            category.displayEmoji!,
-                            style: const TextStyle(fontSize: 24),
-                          )
-                        : Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: category.color,
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                    : Icon(
-                        Icons.receipt_long_outlined,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      billName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      categoryName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: statusBackground,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  statusText,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 20),
-
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.38),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  'AMOUNT DUE',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.8,
-                    color: colorScheme.onSurfaceVariant,
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: category != null
+                        ? category.color.withValues(alpha: 0.14)
+                        : colorScheme.surfaceContainerHighest,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: category != null
+                      ? category.displayEmoji != null
+                            ? Text(
+                                category.displayEmoji!,
+                                style: const TextStyle(fontSize: 24),
+                              )
+                            : Container(
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: category.color,
+                                  shape: BoxShape.circle,
+                                ),
+                              )
+                      : Icon(
+                          Icons.receipt_long_outlined,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        billName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        categoryName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  NumberFormat.currency(
-                    symbol: '\$',
-                  ).format(displayAmountDue),
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: amountDue > 0
-                            ? AppTheme.expenseRed
-                            : AppTheme.incomeGreen,
-                      ),
+                const SizedBox(width: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusBackground,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      color: statusColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
 
-          const SizedBox(height: 18),
+            const SizedBox(height: 20),
 
-          _buildDetailRow(
-            'Original amount',
-            NumberFormat.currency(
-              symbol: '\$',
-            ).format(widget.bill.amount),
-          ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.38,
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'AMOUNT DUE',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    NumberFormat.currency(
+                      symbol: '\$',
+                    ).format(displayAmountDue),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: amountDue > 0
+                          ? AppTheme.expenseRed
+                          : AppTheme.incomeGreen,
+                    ),
+                  ),
+                ],
+              ),
+            ),
 
-          const SizedBox(height: 10),
+            const SizedBox(height: 18),
 
-          _buildDetailRow(
-            'Amount paid',
-            NumberFormat.currency(
-              symbol: '\$',
-            ).format(totalPaid),
-            valueColor:
-                totalPaid > 0 ? AppTheme.incomeGreen : null,
-          ),
+            _buildDetailRow(
+              'Original amount',
+              NumberFormat.currency(symbol: '\$').format(widget.bill.amount),
+            ),
 
-          const SizedBox(height: 16),
+            const SizedBox(height: 10),
 
-          Divider(
-            height: 1,
-            color: colorScheme.outlineVariant
-                .withValues(alpha: 0.45),
-          ),
+            _buildDetailRow(
+              'Amount paid',
+              NumberFormat.currency(symbol: '\$').format(totalPaid),
+              valueColor: totalPaid > 0 ? AppTheme.incomeGreen : null,
+            ),
 
-          const SizedBox(height: 16),
+            const SizedBox(height: 16),
 
-          _buildDetailRow(
-            'Due date',
-            DateFormat.yMMMd().format(widget.occurrenceDate),
-          ),
+            Divider(
+              height: 1,
+              color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+            ),
 
-          const SizedBox(height: 10),
+            const SizedBox(height: 16),
 
-          _buildDetailRow(
-            'Type',
-            typeText,
-          ),
-        ],
+            _buildDetailRow(
+              'Due date',
+              DateFormat.yMMMd().format(widget.occurrenceDate),
+            ),
+
+            const SizedBox(height: 10),
+
+            _buildDetailRow('Type', typeText),
+          ],
+        ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildPaymentActionTile({
     required BuildContext context,
@@ -851,8 +837,7 @@ SizedBox(
     bool destructive = false,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
-    final actionColor =
-        destructive ? colorScheme.error : colorScheme.primary;
+    final actionColor = destructive ? colorScheme.error : colorScheme.primary;
 
     return Material(
       color: Colors.transparent,
@@ -904,11 +889,7 @@ SizedBox(
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: actionColor,
-                size: 20,
-              ),
+              Icon(Icons.chevron_right_rounded, color: actionColor, size: 20),
             ],
           ),
         ),
@@ -919,73 +900,65 @@ SizedBox(
   Widget _buildPaymentHistoryCard() {
     final colorScheme = Theme.of(context).colorScheme;
 
-return Card(
-  margin: EdgeInsets.zero,
-  elevation: 0,
-  color: colorScheme.surface,
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(18),
-    side: BorderSide(
-      color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-    ),
-  ),
-  child: Padding(
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Padding(
         padding: const EdgeInsets.all(16),
         child: _paymentHistory.isEmpty
-    ? Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest
-                    .withValues(alpha: 0.55),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.receipt_long_outlined,
-                size: 19,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'No payments yet',
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Payments for this bill will appear here.',
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      )
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest
+                            .withValues(alpha: 0.55),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_outlined,
+                        size: 19,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'No payments yet',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Payments for this bill will appear here.',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1055,8 +1028,9 @@ return Card(
                             context: ctx,
                             backgroundColor: Colors.transparent,
                             builder: (sheetContext) {
-                              final colorScheme =
-                                  Theme.of(sheetContext).colorScheme;
+                              final colorScheme = Theme.of(
+                                sheetContext,
+                              ).colorScheme;
                               return SafeArea(
                                 top: false,
                                 child: Container(
@@ -1080,8 +1054,9 @@ return Card(
                                         height: 4,
                                         decoration: BoxDecoration(
                                           color: colorScheme.outlineVariant,
-                                          borderRadius:
-                                              BorderRadius.circular(99),
+                                          borderRadius: BorderRadius.circular(
+                                            99,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(height: 18),
@@ -1119,8 +1094,9 @@ return Card(
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  DateFormat.yMMMd()
-                                                      .format(tx.date),
+                                                  DateFormat.yMMMd().format(
+                                                    tx.date,
+                                                  ),
                                                   style: TextStyle(
                                                     color: colorScheme
                                                         .onSurfaceVariant,
@@ -1138,10 +1114,8 @@ return Card(
                                         title: 'Edit Payment',
                                         subtitle:
                                             'Update this payment transaction',
-                                        onTap: () => Navigator.pop(
-                                          sheetContext,
-                                          'edit',
-                                        ),
+                                        onTap: () =>
+                                            Navigator.pop(sheetContext, 'edit'),
                                       ),
                                       const SizedBox(height: 8),
                                       _buildPaymentActionTile(
@@ -1189,8 +1163,9 @@ return Card(
                             final confirm = await showDialog<bool>(
                               context: navigator.context,
                               builder: (dialogCtx) {
-                                final colorScheme =
-                                    Theme.of(dialogCtx).colorScheme;
+                                final colorScheme = Theme.of(
+                                  dialogCtx,
+                                ).colorScheme;
                                 return Dialog(
                                   insetPadding: const EdgeInsets.symmetric(
                                     horizontal: 24,
@@ -1198,8 +1173,9 @@ return Card(
                                   backgroundColor: Colors.transparent,
                                   child: Container(
                                     width: double.infinity,
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 460),
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 460,
+                                    ),
                                     padding: const EdgeInsets.all(24),
                                     decoration: BoxDecoration(
                                       color: colorScheme.surface,
@@ -1246,8 +1222,7 @@ return Card(
                                         Text(
                                           'Are you sure you want to delete this payment? This action cannot be undone.',
                                           style: TextStyle(
-                                            color:
-                                                colorScheme.onSurfaceVariant,
+                                            color: colorScheme.onSurfaceVariant,
                                             fontSize: 15,
                                             height: 1.4,
                                           ),
@@ -1259,11 +1234,10 @@ return Card(
                                               child: SizedBox(
                                                 height: 50,
                                                 child: OutlinedButton(
-                                                  onPressed: () =>
-                                                      Navigator.of(dialogCtx)
-                                                          .pop(false),
-                                                  child:
-                                                      const Text('Cancel'),
+                                                  onPressed: () => Navigator.of(
+                                                    dialogCtx,
+                                                  ).pop(false),
+                                                  child: const Text('Cancel'),
                                                 ),
                                               ),
                                             ),
@@ -1272,22 +1246,20 @@ return Card(
                                               child: SizedBox(
                                                 height: 50,
                                                 child: FilledButton.icon(
-                                                  style:
-                                                      FilledButton.styleFrom(
+                                                  style: FilledButton.styleFrom(
                                                     backgroundColor:
                                                         colorScheme.error,
                                                     foregroundColor:
                                                         colorScheme.onError,
                                                   ),
-                                                  onPressed: () =>
-                                                      Navigator.of(dialogCtx)
-                                                          .pop(true),
+                                                  onPressed: () => Navigator.of(
+                                                    dialogCtx,
+                                                  ).pop(true),
                                                   icon: const Icon(
                                                     Icons
                                                         .delete_outline_rounded,
                                                   ),
-                                                  label:
-                                                      const Text('Delete'),
+                                                  label: const Text('Delete'),
                                                 ),
                                               ),
                                             ),
@@ -1344,120 +1316,124 @@ return Card(
                           }
                         },
                         child: Container(
-  padding: const EdgeInsets.symmetric(
-    horizontal: 4,
-    vertical: 10,
-  ),
-  child: Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: colorScheme.primary.withValues(alpha: 0.10),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          Icons.receipt_long_outlined,
-          size: 19,
-          color: colorScheme.primary,
-        ),
-      ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primary.withValues(
+                                    alpha: 0.10,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 19,
+                                  color: colorScheme.primary,
+                                ),
+                              ),
 
-      const SizedBox(width: 12),
+                              const SizedBox(width: 12),
 
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              DateFormat.yMMMd().format(tx.date),
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      DateFormat.yMMMd().format(tx.date),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
 
-            if (subtitleText.isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(
-                subtitleText,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-              ),
-            ],
+                                    if (subtitleText.isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        subtitleText,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
 
-            if (displayPaymentFor.isNotEmpty) ...[
-              const SizedBox(height: 7),
-              Text(
-                'Payment for $displayPaymentFor',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+                                    if (displayPaymentFor.isNotEmpty) ...[
+                                      const SizedBox(height: 7),
+                                      Text(
+                                        'Payment for $displayPaymentFor',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                            ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
 
-            if (displayNote.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                displayNote,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontStyle: FontStyle.italic,
-                    ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ],
-        ),
-      ),
+                                    if (displayNote.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        displayNote,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color:
+                                                  colorScheme.onSurfaceVariant,
+                                              fontStyle: FontStyle.italic,
+                                            ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
 
-      const SizedBox(width: 12),
+                              const SizedBox(width: 12),
 
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            NumberFormat.currency(
-              symbol: '\$',
-            ).format(tx.amount),
-            style: Theme.of(context)
-                .textTheme
-                .bodyLarge
-                ?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: tx.type == TransactionType.income
-                      ? AppTheme.incomeGreen
-                      : AppTheme.expenseRed,
-                ),
-          ),
-          const SizedBox(height: 8),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: 20,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ],
-      ),
-    ],
-  ),
-),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    NumberFormat.currency(
+                                      symbol: '\$',
+                                    ).format(tx.amount),
+                                    style: Theme.of(context).textTheme.bodyLarge
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color:
+                                              tx.type == TransactionType.income
+                                              ? AppTheme.incomeGreen
+                                              : AppTheme.expenseRed,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 20,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     );
                   })),
@@ -1479,118 +1455,107 @@ return Card(
   }
 
   Widget _buildPaymentDetailsCard() {
-  final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
-  return Card(
-    margin: EdgeInsets.zero,
-    elevation: 0,
-    color: colorScheme.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
       ),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Amount Field
-           TextFormField(
-  controller: _amountController,
-  keyboardType: const TextInputType.numberWithOptions(
-    decimal: true,
-  ),
-  inputFormatters: [
-    FilteringTextInputFormatter.allow(
-      RegExp(r'[0-9\.]'),
-    ),
-  ],
-  style: const TextStyle(
-    fontSize: 18,
-    fontWeight: FontWeight.w600,
-  ),
-  decoration: InputDecoration(
-    labelText: 'Payment Amount',
-    hintText: NumberFormat.currency(
-      symbol: '\$',
-    ).format(widget.bill.amount),
-    prefixText: '\$ ',
-    prefixStyle: const TextStyle(
-      fontSize: 18,
-      fontWeight: FontWeight.w600,
-    ),
-    suffixIcon: IconButton(
-      tooltip: 'Calculator',
-      icon: const Icon(
-        Icons.calculate_outlined,
-        size: 22,
-      ),
-      onPressed: () async {
-        final result = await showModalBottomSheet<double?>(
-          context: context,
-          isScrollControlled: true,
-          builder: (_) => FractionallySizedBox(
-            heightFactor: 0.6,
-            child: _CalculatorSheet(
-              initialValue: _amountController.text,
+            TextFormField(
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9\.]')),
+              ],
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                labelText: 'Payment Amount',
+                hintText: NumberFormat.currency(
+                  symbol: '\$',
+                ).format(widget.bill.amount),
+                prefixText: '\$ ',
+                prefixStyle: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+                suffixIcon: IconButton(
+                  tooltip: 'Calculator',
+                  icon: const Icon(Icons.calculate_outlined, size: 22),
+                  onPressed: () async {
+                    final result = await showModalBottomSheet<double?>(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (_) => FractionallySizedBox(
+                        heightFactor: 0.6,
+                        child: _CalculatorSheet(
+                          initialValue: _amountController.text,
+                        ),
+                      ),
+                    );
+
+                    if (result != null) {
+                      setState(() {
+                        _amountController.text = result.toStringAsFixed(2);
+                      });
+                    }
+                  },
+                ),
+                filled: true,
+                fillColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.primary,
+                    width: 1.5,
+                  ),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+              ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please enter an amount';
+                }
+
+                final cleaned = value.replaceAll(RegExp(r'[^0-9\.]'), '');
+
+                final amount = double.tryParse(cleaned);
+
+                if (amount == null || amount <= 0) {
+                  return 'Please enter a valid amount';
+                }
+
+                return null;
+              },
+              onChanged: (_) => setState(() {}),
             ),
-          ),
-        );
-
-        if (result != null) {
-          setState(() {
-            _amountController.text =
-                result.toStringAsFixed(2);
-          });
-        }
-      },
-    ),
-    filled: true,
-    fillColor: Theme.of(context)
-        .colorScheme
-        .surfaceContainerHighest
-        .withValues(alpha: 0.35),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(
-        color: Theme.of(context).colorScheme.primary,
-        width: 1.5,
-      ),
-    ),
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 16,
-      vertical: 16,
-    ),
-  ),
-  validator: (value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter an amount';
-    }
-
-    final cleaned =
-        value.replaceAll(RegExp(r'[^0-9\.]'), '');
-
-    final amount = double.tryParse(cleaned);
-
-    if (amount == null || amount <= 0) {
-      return 'Please enter a valid amount';
-    }
-
-    return null;
-  },
-  onChanged: (_) => setState(() {}),
-),
             const SizedBox(height: 16),
 
             // Optional splits editor for payment allocations - clickable text to toggle
@@ -1639,318 +1604,289 @@ return Card(
                     : CategoryType.expense,
               ),
 
-// Payment Date
-InkWell(
-  borderRadius: BorderRadius.circular(12),
-  onTap: () async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _paymentDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-    );
+            // Payment Date
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _paymentDate,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(2100),
+                );
 
-    if (picked != null) {
-      setState(() => _paymentDate = picked);
-    }
-  },
-  child: Padding(
-    padding: const EdgeInsets.symmetric(
-      vertical: 14,
-    ),
-    child: Row(
-      children: [
-        Icon(
-          Icons.calendar_today_outlined,
-          size: 21,
-          color: Theme.of(context)
-              .colorScheme
-              .onSurfaceVariant,
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Text(
-            'Payment Date',
-            style: Theme.of(context)
-                .textTheme
-                .bodyLarge
-                ?.copyWith(
-                  fontWeight: FontWeight.w500,
+                if (picked != null) {
+                  setState(() => _paymentDate = picked);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 21,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        'Payment Date',
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      DateFormat.yMMMd().format(_paymentDate),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
-          ),
-        ),
-        Text(
-          DateFormat.yMMMd().format(_paymentDate),
-          style: Theme.of(context)
-              .textTheme
-              .bodyLarge
-              ?.copyWith(
-                fontWeight: FontWeight.w600,
               ),
-        ),
-        const SizedBox(width: 6),
-        Icon(
-          Icons.chevron_right_rounded,
-          size: 20,
-          color: Theme.of(context)
-              .colorScheme
-              .onSurfaceVariant,
-        ),
-      ],
-    ),
-  ),
-),
-          Divider(
-  height: 1,
-  color: Theme.of(context)
-      .colorScheme
-      .outlineVariant
-      .withValues(alpha: 0.45),
-),
-
-// Account Selector
-InkWell(
-  borderRadius: BorderRadius.circular(12),
-  onTap: () async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => ListView(
-        shrinkWrap: true,
-        children: _accounts.map((account) {
-          return ListTile(
-            leading: AccountTypeIcon(
-              type: account.type,
-              displayName: account.typeDisplayName,
             ),
-            title: Text(account.name),
-            selected: _selectedAccountId == account.id,
-            onTap: () =>
-                Navigator.pop(context, account.id),
-          );
-        }).toList(),
-      ),
-    );
+            Divider(
+              height: 1,
+              color: Theme.of(
+                context,
+              ).colorScheme.outlineVariant.withValues(alpha: 0.45),
+            ),
 
-    if (selected != null) {
-      setState(() => _selectedAccountId = selected);
-    }
-  },
-  child: Padding(
-    padding: const EdgeInsets.symmetric(
-      vertical: 14,
-    ),
-    child: Row(
-      children: [
-        if (_selectedAccountId != null)
-          AccountTypeIcon(
-            type: _accounts
-                .firstWhere(
-                  (account) => account.id == _selectedAccountId,
-                  orElse: () => Account(
-                    name: 'Unknown',
-                    type: AccountType.cash,
-                    balance: 0,
+            // Account Selector
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () async {
+                final selected = await showModalBottomSheet<String>(
+                  context: context,
+                  builder: (context) => ListView(
+                    shrinkWrap: true,
+                    children: _accounts.map((account) {
+                      return ListTile(
+                        leading: AccountTypeIcon(
+                          type: account.type,
+                          displayName: account.typeDisplayName,
+                        ),
+                        title: Text(account.name),
+                        selected: _selectedAccountId == account.id,
+                        onTap: () => Navigator.pop(context, account.id),
+                      );
+                    }).toList(),
                   ),
-                )
-                .type,
-            displayName: _accounts
-                .firstWhere(
-                  (account) => account.id == _selectedAccountId,
-                  orElse: () => Account(
-                    name: 'Unknown',
-                    type: AccountType.cash,
-                    balance: 0,
-                  ),
-                )
-                .typeDisplayName,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          )
-        else
-          Icon(
-            Icons.account_balance_wallet_outlined,
-            size: 21,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Pay From Account',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyLarge
-                    ?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _selectedAccountId != null
-                    ? _accounts
-                        .firstWhere(
-                          (a) => a.id == _selectedAccountId,
-                          orElse: () => Account(
-                            name: 'Unknown',
-                            type: AccountType.cash,
-                            balance: 0,
+                );
+
+                if (selected != null) {
+                  setState(() => _selectedAccountId = selected);
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    if (_selectedAccountId != null)
+                      AccountTypeIcon(
+                        type: _accounts
+                            .firstWhere(
+                              (account) => account.id == _selectedAccountId,
+                              orElse: () => Account(
+                                name: 'Unknown',
+                                type: AccountType.cash,
+                                balance: 0,
+                              ),
+                            )
+                            .type,
+                        displayName: _accounts
+                            .firstWhere(
+                              (account) => account.id == _selectedAccountId,
+                              orElse: () => Account(
+                                name: 'Unknown',
+                                type: AccountType.cash,
+                                balance: 0,
+                              ),
+                            )
+                            .typeDisplayName,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      )
+                    else
+                      Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 21,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pay From Account',
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w500),
                           ),
-                        )
-                        .name
-                    : 'Select account',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant,
+                          const SizedBox(height: 2),
+                          Text(
+                            _selectedAccountId != null
+                                ? _accounts
+                                      .firstWhere(
+                                        (a) => a.id == _selectedAccountId,
+                                        orElse: () => Account(
+                                          name: 'Unknown',
+                                          type: AccountType.cash,
+                                          balance: 0,
+                                        ),
+                                      )
+                                      .name
+                                : 'Select account',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
                     ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
-        Icon(
-          Icons.chevron_right_rounded,
-          size: 20,
-          color: Theme.of(context)
-              .colorScheme
-              .onSurfaceVariant,
-        ),
-      ],
-    ),
-  ),
-),
+            ),
             const Divider(),
             const SizedBox(height: 8),
 
-          TextFormField(
-  controller: _paymentForController,
-  textCapitalization: TextCapitalization.sentences,
-  readOnly: true,
-enableInteractiveSelection: false,
-  maxLines: 2,
-  decoration: InputDecoration(
-    labelText: 'Payment for',
-    hintText: 'Ex: 1/1/25 Aloe Road rent',
-    alignLabelWithHint: true,
-    filled: true,
-    fillColor: Theme.of(context)
-        .colorScheme
-        .surfaceContainerHighest
-        .withValues(alpha: 0.35),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(
-        color: Theme.of(context).colorScheme.primary,
-        width: 1.5,
-      ),
-    ),
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 16,
-      vertical: 16,
-    ),
-  ),
-),
+            TextFormField(
+              controller: _paymentForController,
+              textCapitalization: TextCapitalization.sentences,
+              readOnly: true,
+              enableInteractiveSelection: false,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: 'Payment for',
+                hintText: 'Ex: 1/1/25 Aloe Road rent',
+                alignLabelWithHint: true,
+                filled: true,
+                fillColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.primary,
+                    width: 1.5,
+                  ),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
 
             // Notes Field
-          TextFormField(
-  controller: _notesController,
-  textCapitalization: TextCapitalization.sentences,
-  minLines: 2,
-maxLines: 2,
-  decoration: InputDecoration(
-    labelText: 'Notes (optional)',
-    hintText: 'Add a note about this payment',
-    alignLabelWithHint: true,
-    filled: true,
-    fillColor: Theme.of(context)
-        .colorScheme
-        .surfaceContainerHighest
-        .withValues(alpha: 0.35),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(
-        color: Theme.of(context).colorScheme.primary,
-        width: 1.5,
-      ),
-    ),
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 16,
-      vertical: 16,
-    ),
-  ),
-),
+            TextFormField(
+              controller: _notesController,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 2,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: 'Notes (optional)',
+                hintText: 'Add a note about this payment',
+                alignLabelWithHint: true,
+                filled: true,
+                fillColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: Theme.of(context).colorScheme.primary,
+                    width: 1.5,
+                  ),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
 
-Container(
-  padding: const EdgeInsets.symmetric(
-    horizontal: 12,
-    vertical: 8,
-  ),
-  decoration: BoxDecoration(
-    color: colorScheme.surfaceContainerHighest.withValues(
-      alpha: 0.30,
-    ),
-    borderRadius: BorderRadius.circular(12),
-  ),
-  child: Row(
-    children: [
-      Icon(
-        Icons.bar_chart_rounded,
-        size: 21,
-        color: colorScheme.onSurfaceVariant,
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Show in reports',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.30,
+                ),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.bar_chart_rounded,
+                    size: 21,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Show in reports',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Include this payment in report totals and charts',
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.3,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Switch(
+                    value: _showInReports,
+                    onChanged: (v) => setState(() => _showInReports = v),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              'Include this payment in report totals and charts',
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.3,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(width: 8),
-      Switch(
-        value: _showInReports,
-        onChanged: (v) => setState(() => _showInReports = v),
-      ),
-    ],
-  ),
-),
           ],
         ),
       ),

@@ -1,3 +1,4 @@
+import '../services/analytics_service.dart';
 // ignore_for_file: prefer_interpolation_to_compose_strings, use_build_context_synchronously, unused_import, unused_element, unused_local_variable
 
 import '../services/account_operations.dart';
@@ -52,121 +53,193 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   }
 
   Future<void> _runBackup() {
-    return AccountOperations.bind(_accountGeneration, () => AccountOperations.run(() async {
-    _start('local', 'Preparing your local backup…');
-    try {
-      final jsonString = await AutoBackupService.buildBackupJsonString();
-      if (!mounted) return;
+    return AccountOperations.bind(
+      _accountGeneration,
+      () => AccountOperations.run(() async {
+        _start('local', 'Preparing your local backup…');
+        try {
+          final jsonString = await AutoBackupService.buildBackupJsonString();
+          if (!mounted) return;
 
-      if (jsonString == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Backup failed'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-        return;
-      }
+          if (jsonString == null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Backup failed'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+            return;
+          }
 
-      final bytes = utf8.encode(jsonString);
-      final bytesData = Uint8List.fromList(bytes);
-      final timestamp = DateTime.now()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .split('.')[0];
-      final name = 'cashsense_backup_$timestamp.json';
+          final bytes = utf8.encode(jsonString);
+          final bytesData = Uint8List.fromList(bytes);
+          final timestamp = DateTime.now()
+              .toIso8601String()
+              .replaceAll(':', '-')
+              .split('.')[0];
+          final name = 'cashsense_backup_$timestamp.json';
 
-      String filePath;
-      if (Platform.isIOS) {
-        final docsDir = await getApplicationDocumentsDirectory()
-            .timeout(const Duration(seconds: 15));
-        final dir = Directory('${docsDir.path}/CashSense');
-        await dir.create(recursive: true).timeout(const Duration(seconds: 15));
-        filePath = '${dir.path}/$name';
-      } else {
-        final docsDir = await getApplicationDocumentsDirectory()
-            .timeout(const Duration(seconds: 15));
-        final dir = Directory('${docsDir.path}/CashSense');
-        await dir.create(recursive: true).timeout(const Duration(seconds: 15));
-        filePath = '${dir.path}/$name';
-      }
+          String filePath;
+          if (Platform.isIOS) {
+            final docsDir = await getApplicationDocumentsDirectory().timeout(
+              const Duration(seconds: 15),
+            );
+            final dir = Directory('${docsDir.path}/CashSense');
+            await dir
+                .create(recursive: true)
+                .timeout(const Duration(seconds: 15));
+            filePath = '${dir.path}/$name';
+          } else {
+            final docsDir = await getApplicationDocumentsDirectory().timeout(
+              const Duration(seconds: 15),
+            );
+            final dir = Directory('${docsDir.path}/CashSense');
+            await dir
+                .create(recursive: true)
+                .timeout(const Duration(seconds: 15));
+            filePath = '${dir.path}/$name';
+          }
 
-      final outFile = File(filePath);
-      if (mounted) setState(() => _progress = 'Saving your local backup…');
-      await outFile.writeAsBytes(bytesData, flush: true)
-          .timeout(const Duration(seconds: 20));
-      if (await outFile.readAsString().timeout(const Duration(seconds: 20)) != jsonString) {
-        throw const FileSystemException('The saved backup could not be verified.');
-      }
+          final outFile = File(filePath);
+          if (mounted) setState(() => _progress = 'Saving your local backup…');
+          await outFile
+              .writeAsBytes(bytesData, flush: true)
+              .timeout(const Duration(seconds: 20));
+          if (await outFile.readAsString().timeout(
+                const Duration(seconds: 20),
+              ) !=
+              jsonString) {
+            throw const FileSystemException(
+              'The saved backup could not be verified.',
+            );
+          }
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Backup saved: $filePath'),
-          backgroundColor: Colors.blueGrey[400],
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Backup error: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    } finally {
-      _finish();
-    }
-      }));
+          unawaited(AnalyticsService.event('backup_completed'));
+
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Backup saved: $filePath'),
+              backgroundColor: Colors.blueGrey[400],
+            ),
+          );
+        } catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Backup error: $e'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        } finally {
+          _finish();
+        }
+      }),
+    );
   }
 
   Future<void> _restoreFromFile() {
     return AccountOperations.bind(_accountGeneration, () async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        dialogTitle: 'Select Backup File',
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-        withData: false,
-      );
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          dialogTitle: 'Select Backup File',
+          type: FileType.custom,
+          allowedExtensions: ['json'],
+          withData: false,
+        );
 
-      if (result == null || result.files.single.path == null) return;
+        if (result == null || result.files.single.path == null) return;
 
-      final file = File(result.files.single.path!);
-      final jsonString = await file.readAsString();
-      await _performRestore(jsonString);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Restore error: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    }
-      });
+        final file = File(result.files.single.path!);
+        final jsonString = await file.readAsString();
+        await _performRestore(jsonString);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Restore error: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    });
   }
 
   Future<void> _performRestore(String jsonData) {
     return AccountOperations.bind(_accountGeneration, () async {
-    try {
-      final decoded = jsonDecode(jsonData);
-      if (decoded is! Map<String, dynamic>) {
-        throw Exception('Invalid backup data format');
-      }
+      try {
+        final decoded = jsonDecode(jsonData);
+        if (decoded is! Map<String, dynamic>) {
+          throw Exception('Invalid backup data format');
+        }
 
-      final backupData = decoded;
-      if (!backupData.containsKey('version') ||
-          !backupData.containsKey('transactions')) {
-        throw Exception('Invalid backup data format');
-      }
+        final backupData = decoded;
+        if (!backupData.containsKey('version') ||
+            !backupData.containsKey('transactions')) {
+          throw Exception('Invalid backup data format');
+        }
 
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Confirm Restore'),
+            content: const Text(
+              'This will replace current data with the backup. Continue?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text(
+                  'Restore',
+                  style: TextStyle(color: Colors.red),
+                ),
+              ),
+            ],
+          ),
+        );
+
+        if (confirmed != true) return;
+
+        _start('restore', 'Restoring your backup…');
+        final restored = await RemoteSyncService.restoreFromJson(jsonData);
+
+        if (restored) {
+          unawaited(AnalyticsService.event('restore_completed'));
+        }
+
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Restore complete'),
+            backgroundColor: Colors.blueGrey,
+          ),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Restore failed: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      } finally {
+        _finish();
+      }
+    });
+  }
+
+  Future<void> _restoreFromCloudBackup() {
+    return AccountOperations.bind(_accountGeneration, () async {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Confirm Restore'),
+          title: const Text('Restore Cloud Backup'),
           content: const Text(
-            'This will replace current data with the backup. Continue?',
+            'This will replace current local data with your latest premium cloud backup. Continue?',
           ),
           actions: [
             TextButton(
@@ -183,114 +256,75 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
 
       if (confirmed != true) return;
 
-      _start('restore', 'Restoring your backup…');
-      await RemoteSyncService.restoreFromJson(jsonData);
+      _start('cloudRestore', 'Downloading and validating your cloud backup…');
+      try {
+        final restored = await RemoteSyncService.restoreLatestCloudBackup(
+          forceOverwrite: true,
+        );
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Restore complete'),
-          backgroundColor: Colors.blueGrey,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Restore failed: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    } finally {
-      _finish();
-    }
-      });
-  }
+        if (restored) {
+          unawaited(AnalyticsService.event('restore_completed'));
+        }
 
-  Future<void> _restoreFromCloudBackup() {
-    return AccountOperations.bind(_accountGeneration, () async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore Cloud Backup'),
-        content: const Text(
-          'This will replace current local data with your latest premium cloud backup. Continue?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              restored
+                  ? 'Cloud backup restored successfully'
+                  : 'No cloud backup found for this account',
+            ),
+            backgroundColor: restored ? Colors.blueGrey : Colors.orange,
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore', style: TextStyle(color: Colors.red)),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Cloud restore failed: $e'),
+            backgroundColor: Colors.redAccent,
           ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    _start('cloudRestore', 'Downloading and validating your cloud backup…');
-    try {
-      final restored = await RemoteSyncService.restoreLatestCloudBackup(
-        forceOverwrite: true,
-      );
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            restored
-                ? 'Cloud backup restored successfully'
-                : 'No cloud backup found for this account',
-          ),
-          backgroundColor: restored ? Colors.blueGrey : Colors.orange,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Cloud restore failed: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    } finally {
-      _finish();
-    }
-      });
+        );
+      } finally {
+        _finish();
+      }
+    });
   }
 
   Future<void> _backupToCloud() {
     return AccountOperations.bind(_accountGeneration, () async {
-    _start('cloud', 'Checking access and uploading your backup…');
-    try {
-      final uploaded = await AutoBackupService.backupToCloud();
-      if (!mounted) return;
+      _start('cloud', 'Checking access and uploading your backup…');
+      try {
+        final uploaded = await AutoBackupService.backupToCloud();
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            uploaded
-                ? 'Cloud backup completed successfully'
-                : 'Cloud backup failed',
+        if (uploaded) {
+          unawaited(AnalyticsService.event('backup_completed'));
+        }
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              uploaded
+                  ? 'Cloud backup completed successfully'
+                  : 'Cloud backup failed',
+            ),
+            backgroundColor: uploaded ? Colors.blueGrey : Colors.redAccent,
           ),
-          backgroundColor: uploaded ? Colors.blueGrey : Colors.redAccent,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Cloud backup failed: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-    } finally {
-      _finish();
-    }
-      });
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Cloud backup failed: $e'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      } finally {
+        _finish();
+      }
+    });
   }
 
   BoxDecoration _sectionDecoration(BuildContext context) {
@@ -316,10 +350,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 6,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       leading: Container(
         width: 42,
         height: 42,
@@ -327,16 +358,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
           color: colorScheme.primaryContainer.withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(
-          icon,
-          color: colorScheme.primary,
-          size: 22,
-        ),
+        child: Icon(icon, color: colorScheme.primary, size: 22),
       ),
-      title: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
         subtitle,
         style: TextStyle(color: colorScheme.onSurfaceVariant),
@@ -366,10 +390,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       appBar: AppBar(
         title: const Text(
           'Backup & Restore',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
         backgroundColor: colorScheme.primary,
@@ -386,10 +407,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
           Text(
             'LOCAL BACKUP',
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.7,
-                ),
+              color: colorScheme.primary,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.7,
+            ),
           ),
           const SizedBox(height: 8),
 
@@ -409,8 +430,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                 Divider(
                   height: 1,
                   indent: 74,
-                  color: colorScheme.outlineVariant
-                      .withValues(alpha: 0.35),
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.35),
                 ),
                 _actionTile(
                   context: context,
@@ -430,10 +450,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
             Text(
               'CLOUD BACKUP',
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: colorScheme.primary,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.7,
-                  ),
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
+              ),
             ),
             const SizedBox(height: 8),
 
@@ -454,8 +474,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   Divider(
                     height: 1,
                     indent: 74,
-                    color: colorScheme.outlineVariant
-                        .withValues(alpha: 0.35),
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.35),
                   ),
                   _actionTile(
                     context: context,
@@ -476,8 +495,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.40),
+              color: colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.40,
+              ),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
@@ -493,9 +513,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   child: Text(
                     'Backups include transactions, categories, accounts, bills, payees, app settings, and bill occurrence statuses. Attachments are not included.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          height: 1.4,
-                        ),
+                      color: colorScheme.onSurfaceVariant,
+                      height: 1.4,
+                    ),
                   ),
                 ),
               ],

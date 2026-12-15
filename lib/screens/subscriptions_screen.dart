@@ -2,6 +2,8 @@
 
 import '../services/account_operations.dart';
 import 'dart:io';
+import 'dart:async';
+import '../services/analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/database_service.dart';
@@ -50,6 +52,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   void initState() {
     super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      unawaited(AnalyticsService.screen('premium'));
+      unawaited(AnalyticsService.event('premium_screen_viewed'));
+    });
+
     _currentPlan = DatabaseService.subscriptionVersion.value;
     DatabaseService.subscriptionVersion.addListener(_membershipChanged);
     DatabaseService.verifiedTrialVersion.addListener(_membershipChanged);

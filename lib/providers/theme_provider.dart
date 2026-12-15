@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
+import '../services/analytics_service.dart';
 import '../services/account_operations.dart';
 import 'package:flutter/material.dart';
 import '../services/database_service.dart';
@@ -31,19 +33,32 @@ class ThemeProvider extends ChangeNotifier {
 
   Future<void> setThemeMode(ThemeMode mode) {
     return AccountOperations.run(() async {
-    _themeMode = mode;
-    await DatabaseService.setSetting(_settingKey, _themeModeToString(mode));
-    notifyListeners();
-      });
+      final changed = _themeMode != mode;
+      _themeMode = mode;
+      await DatabaseService.setSetting(_settingKey, _themeModeToString(mode));
+
+      if (changed &&
+          DatabaseService.getSetting<String>(_settingKey) ==
+              _themeModeToString(mode)) {
+        unawaited(AnalyticsService.event('theme_changed'));
+      }
+      notifyListeners();
+    });
   }
 
   Future<void> setPrimaryColor(Color color) {
     return AccountOperations.run(() async {
-    _primaryColor = color;
-    await DatabaseService.setSetting(_primaryColorKey, color.value);
-    await HomeScreenWidgetService.syncNow();
-    notifyListeners();
-      });
+      final changed = _primaryColor != color;
+      _primaryColor = color;
+      await DatabaseService.setSetting(_primaryColorKey, color.value);
+      await HomeScreenWidgetService.syncNow();
+
+      if (changed &&
+          DatabaseService.getSetting<int>(_primaryColorKey) == color.value) {
+        unawaited(AnalyticsService.event('theme_changed'));
+      }
+      notifyListeners();
+    });
   }
 
   static ThemeMode _themeModeFromString(String? value) {

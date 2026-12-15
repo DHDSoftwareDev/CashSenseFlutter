@@ -10,6 +10,9 @@ import '../services/database_service.dart';
 import '../services/aws_api_service.dart';
 import '../services/secure_authorization_service.dart';
 import '../services/report_ads.dart';
+import '../services/analytics_preferences.dart';
+import '../services/analytics_service.dart';
+import '../services/analytics_controller.dart';
 
 import '../models/transaction.dart';
 import '../models/category.dart' as models;
@@ -73,12 +76,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _reschedulingBillReminders = false;
   bool _hideAccountBalancesInWidgets = false;
   bool _refreshingHomeWidgets = false;
+  bool _usageAnalyticsEnabled = false;
+  bool _analyticsPreferenceLoading = true;
 
   @override
   void initState() {
     super.initState();
     _loadUserInfo();
     _loadVersion();
+    _loadAnalyticsPreference();
     _loadBiometricSettings();
     _loadBillReminderSettings();
     _hideAccountBalancesInWidgets =
@@ -695,6 +701,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: const Icon(Icons.warning, color: Colors.red),
               ),
             ]),
+            _buildAnalyticsPrivacySection(),
             _buildSection('About', [
               _buildSettingsTile(
                 'Version',
@@ -1337,6 +1344,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (mounted) setState(() {});
       }
     });
+  }
+
+  Future<void> _loadAnalyticsPreference() async {
+    final enabled = await AnalyticsPreferences.isEnabled();
+
+    if (!mounted) return;
+
+    setState(() {
+      _usageAnalyticsEnabled = enabled;
+      _analyticsPreferenceLoading = false;
+    });
+  }
+
+  Future<void> _setUsageAnalytics(bool value) async {
+    if (_analyticsPreferenceLoading) return;
+
+    setState(() {
+      _analyticsPreferenceLoading = true;
+    });
+
+    try {
+      await AnalyticsController.updatePreference(value);
+
+      if (!mounted) return;
+
+      setState(() {
+        _usageAnalyticsEnabled = value;
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Unable to update analytics preference.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _analyticsPreferenceLoading = false;
+        });
+      }
+    }
+  }
+
+  Widget _buildAnalyticsPrivacySection() {
+    if (!AnalyticsService.supported) {
+      return const SizedBox.shrink();
+    }
+
+    return _buildSection('Privacy & Data', [
+      SwitchListTile(
+        secondary: const Icon(Icons.analytics_outlined),
+        title: const Text('Usage Analytics'),
+        subtitle: const Text(
+          'Help improve CashSense by sharing optional app usage data. '
+          'Your financial records are not included.',
+        ),
+        value: _usageAnalyticsEnabled,
+        onChanged: _analyticsPreferenceLoading ? null : _setUsageAnalytics,
+      ),
+    ]);
   }
 
   Widget _buildSection(String title, List<Widget> tiles) {

@@ -1,3 +1,5 @@
+import '../services/analytics_service.dart';
+import 'dart:async';
 // ignore_for_file: unused_element, deprecated_member_use, no_leading_underscores_for_local_identifiers, curly_braces_in_flow_control_structures, unused_import
 
 import '../services/account_operations.dart';
@@ -67,12 +69,10 @@ class _CategorySelectorSheet extends StatefulWidget {
   });
 
   @override
-  State<_CategorySelectorSheet> createState() =>
-      _CategorySelectorSheetState();
+  State<_CategorySelectorSheet> createState() => _CategorySelectorSheetState();
 }
 
-class _CategorySelectorSheetState
-    extends State<_CategorySelectorSheet> {
+class _CategorySelectorSheetState extends State<_CategorySelectorSheet> {
   late List<Category> _all;
   late List<Category> _filtered;
 
@@ -85,13 +85,8 @@ class _CategorySelectorSheetState
 
     _selectedId = widget.initialSelectedId;
 
-    _all = widget.categories
-        .where(_isDisplayableCategory)
-        .toList()
-      ..sort(
-        (a, b) =>
-            a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
+    _all = widget.categories.where(_isDisplayableCategory).toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
     _filtered = List<Category>.from(_all);
   }
@@ -101,14 +96,14 @@ class _CategorySelectorSheetState
         ? CategoryType.income
         : CategoryType.expense;
 
-    final updated = DatabaseService.getAllCategories()
-        .where((category) => category.type == expectedType)
-        .where(_isDisplayableCategory)
-        .toList()
-      ..sort(
-        (a, b) =>
-            a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
+    final updated =
+        DatabaseService.getAllCategories()
+            .where((category) => category.type == expectedType)
+            .where(_isDisplayableCategory)
+            .toList()
+          ..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          );
 
     if (!mounted) return;
 
@@ -116,11 +111,7 @@ class _CategorySelectorSheetState
       _all = updated;
 
       _filtered = _all
-          .where(
-            (category) => category.name
-                .toLowerCase()
-                .contains(_query),
-          )
+          .where((category) => category.name.toLowerCase().contains(_query))
           .toList();
     });
   }
@@ -132,71 +123,60 @@ class _CategorySelectorSheetState
       _query = query;
 
       _filtered = _all
-          .where(
-            (category) => category.name
-                .toLowerCase()
-                .contains(query),
-          )
+          .where((category) => category.name.toLowerCase().contains(query))
           .toList();
     });
   }
 
- Future<void> _addCategory() async {
-  FocusScope.of(context).unfocus();
+  Future<void> _addCategory() async {
+    FocusScope.of(context).unfocus();
 
-  final result = await Navigator.of(context).push<Category>(
-    MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => _AddCategoryPage(
-        billType: widget.billType,
-      ),
-    ),
-  );
-
-  if (result == null) return;
-
-  try {
-    final newCategoryId =
-        await DatabaseService.addCategory(result);
-
-    try {
-      await LookupsSyncHelper.syncCategory(
-        result.copyWith(id: newCategoryId),
-      );
-    } catch (_) {}
-
-    if (!mounted) return;
-
-    _selectedId = newCategoryId;
-
-    _reloadCategories();
-
-    if (!mounted) return;
-
-    Navigator.pop(context, newCategoryId);
-  } catch (e) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Unable to save category: $e',
-        ),
-        backgroundColor: Colors.blueGrey[400],
+    final result = await Navigator.of(context).push<Category>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _AddCategoryPage(billType: widget.billType),
       ),
     );
+
+    if (result == null) return;
+
+    try {
+      final newCategoryId = await DatabaseService.addCategory(result);
+
+      try {
+        await LookupsSyncHelper.syncCategory(
+          result.copyWith(id: newCategoryId),
+        );
+      } catch (_) {}
+
+      if (!mounted) return;
+
+      _selectedId = newCategoryId;
+
+      _reloadCategories();
+
+      if (!mounted) return;
+
+      Navigator.pop(context, newCategoryId);
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to save category: $e'),
+          backgroundColor: Colors.blueGrey[400],
+        ),
+      );
+    }
   }
-}
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
-    final searchHint =
-        widget.billType == BillType.income
-            ? 'Search income categories'
-            : 'Search expense categories';
+    final searchHint = widget.billType == BillType.income
+        ? 'Search income categories'
+        : 'Search expense categories';
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -216,47 +196,30 @@ class _CategorySelectorSheetState
         child: Column(
           children: [
             Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(
-                16,
-                16,
-                16,
-                10,
-              ),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
               child: TextField(
                 onChanged: _onSearch,
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                  ),
+                  prefixIcon: const Icon(Icons.search_rounded),
                   hintText: searchHint,
                   filled: true,
-                  fillColor:
-                      colorScheme.surfaceContainerLow,
-                  contentPadding:
-                      const EdgeInsets.symmetric(
+                  fillColor: colorScheme.surfaceContainerLow,
+                  contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius:
-                        BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide.none,
                   ),
-                  enabledBorder:
-                      OutlineInputBorder(
-                    borderRadius:
-                        BorderRadius.circular(14),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide(
-                      color: colorScheme
-                          .outlineVariant
-                          .withValues(alpha: 0.45),
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                     ),
                   ),
-                  focusedBorder:
-                      OutlineInputBorder(
-                    borderRadius:
-                        BorderRadius.circular(14),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide(
                       color: colorScheme.primary,
                       width: 1.5,
@@ -268,37 +231,19 @@ class _CategorySelectorSheetState
 
             Expanded(
               child: _filtered.isEmpty
-                  ? _buildEmptyState(
-                      colorScheme,
-                    )
+                  ? _buildEmptyState(colorScheme)
                   : ListView.separated(
                       keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior
-                              .onDrag,
-                      padding:
-                          const EdgeInsets.fromLTRB(
-                        16,
-                        6,
-                        16,
-                        24,
-                      ),
-                      itemCount:
-                          _filtered.length,
-                      separatorBuilder:
-                          (_, __) =>
-                              const SizedBox(
-                        height: 8,
-                      ),
-                      itemBuilder:
-                          (context, index) {
-                        final category =
-                            _filtered[index];
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                      itemCount: _filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final category = _filtered[index];
 
                         return _buildCategoryRow(
-                          colorScheme:
-                              colorScheme,
-                          category:
-                              category,
+                          colorScheme: colorScheme,
+                          category: category,
                         );
                       },
                     ),
@@ -309,9 +254,7 @@ class _CategorySelectorSheetState
     );
   }
 
-  Widget _buildEmptyState(
-    ColorScheme colorScheme,
-  ) {
+  Widget _buildEmptyState(ColorScheme colorScheme) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -321,14 +264,11 @@ class _CategorySelectorSheetState
             Icon(
               Icons.category_outlined,
               size: 48,
-              color:
-                  colorScheme.onSurfaceVariant,
+              color: colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 14),
             Text(
-              _query.isEmpty
-                  ? 'No categories yet'
-                  : 'No categories found',
+              _query.isEmpty ? 'No categories yet' : 'No categories found',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 17,
@@ -344,8 +284,7 @@ class _CategorySelectorSheetState
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
-                color:
-                    colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -358,37 +297,26 @@ class _CategorySelectorSheetState
     required ColorScheme colorScheme,
     required Category category,
   }) {
-    final isSelected =
-        _selectedId == category.id;
+    final isSelected = _selectedId == category.id;
 
     return Material(
       color: isSelected
-          ? colorScheme.primaryContainer
-              .withValues(alpha: 0.45)
+          ? colorScheme.primaryContainer.withValues(alpha: 0.45)
           : colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: () {
-          Navigator.pop(
-            context,
-            category.id,
-          );
+          Navigator.pop(context, category.id);
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
-            borderRadius:
-                BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isSelected
-                  ? colorScheme.primary
-                      .withValues(alpha: 0.55)
-                  : colorScheme.outlineVariant
-                      .withValues(alpha: 0.4),
+                  ? colorScheme.primary.withValues(alpha: 0.55)
+                  : colorScheme.outlineVariant.withValues(alpha: 0.4),
             ),
           ),
           child: Row(
@@ -397,8 +325,7 @@ class _CategorySelectorSheetState
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: category.color
-                      .withValues(alpha: 0.14),
+                  color: category.color.withValues(alpha: 0.14),
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
@@ -418,13 +345,11 @@ class _CategorySelectorSheetState
                 child: Text(
                   category.name,
                   maxLines: 1,
-                  overflow:
-                      TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color:
-                        colorScheme.onSurface,
+                    color: colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -440,8 +365,7 @@ class _CategorySelectorSheetState
               else
                 Icon(
                   Icons.chevron_right_rounded,
-                  color: colorScheme
-                      .onSurfaceVariant,
+                  color: colorScheme.onSurfaceVariant,
                 ),
             ],
           ),
@@ -450,23 +374,19 @@ class _CategorySelectorSheetState
     );
   }
 }
+
 class _AddCategoryPage extends StatefulWidget {
   final BillType billType;
 
-  const _AddCategoryPage({
-    required this.billType,
-  });
+  const _AddCategoryPage({required this.billType});
 
   @override
-  State<_AddCategoryPage> createState() =>
-      _AddCategoryPageState();
+  State<_AddCategoryPage> createState() => _AddCategoryPageState();
 }
 
-class _AddCategoryPageState
-    extends State<_AddCategoryPage> {
+class _AddCategoryPageState extends State<_AddCategoryPage> {
   final int _accountGeneration = AccountOperations.generation;
-  final TextEditingController _nameController =
-      TextEditingController();
+  final TextEditingController _nameController = TextEditingController();
 
   Color _selectedColor = const Color(0xFF607D8B);
 
@@ -486,11 +406,7 @@ class _AddCategoryPageState
 
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please enter a category name',
-          ),
-        ),
+        const SnackBar(content: Text('Please enter a category name')),
       );
       return;
     }
@@ -513,29 +429,27 @@ class _AddCategoryPageState
 
   Future<void> _pickColor() {
     return AccountOperations.bind(_accountGeneration, () async {
-    FocusScope.of(context).unfocus();
+      FocusScope.of(context).unfocus();
 
-    final picked = await showAppColorPicker(
-      context: context,
-      initialColor: _selectedColor,
-      title: 'Pick Category Color',
-    );
+      final picked = await showAppColorPicker(
+        context: context,
+        initialColor: _selectedColor,
+        title: 'Pick Category Color',
+      );
 
-    if (!mounted || picked == null) return;
+      if (!mounted || picked == null) return;
 
-    setState(() {
-      _selectedColor = picked;
-    });
+      setState(() {
+        _selectedColor = picked;
       });
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
-    final isIncome =
-        widget.billType == BillType.income;
+    final isIncome = widget.billType == BillType.income;
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -543,26 +457,16 @@ class _AddCategoryPageState
         leading: IconButton(
           tooltip: 'Cancel',
           onPressed: _cancel,
-          icon: const Icon(
-            Icons.close_rounded,
-          ),
+          icon: const Icon(Icons.close_rounded),
         ),
-        title: const Text(
-          'Add Category',
-        ),
+        title: const Text('Add Category'),
         centerTitle: true,
       ),
       body: SafeArea(
         top: false,
         child: ListView(
-          keyboardDismissBehavior:
-              ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            24,
-            20,
-            32,
-          ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           children: [
             Text(
               isIncome
@@ -570,8 +474,7 @@ class _AddCategoryPageState
                   : 'Create a category for your expenses.',
               style: TextStyle(
                 fontSize: 15,
-                color:
-                    colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
 
@@ -583,8 +486,7 @@ class _AddCategoryPageState
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.8,
-                color:
-                    colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
 
@@ -593,40 +495,26 @@ class _AddCategoryPageState
             TextField(
               controller: _nameController,
               autofocus: true,
-              textCapitalization:
-                  TextCapitalization.sentences,
-              textInputAction:
-                  TextInputAction.done,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
               onSubmitted: (_) => _save(),
               decoration: InputDecoration(
                 hintText: 'Category name',
-                prefixIcon: const Icon(
-                  Icons.category_outlined,
-                ),
+                prefixIcon: const Icon(Icons.category_outlined),
                 filled: true,
-                fillColor:
-                    colorScheme.surfaceContainerLow,
+                fillColor: colorScheme.surfaceContainerLow,
                 border: OutlineInputBorder(
-                  borderRadius:
-                      BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
                 ),
-                enabledBorder:
-                    OutlineInputBorder(
-                  borderRadius:
-                      BorderRadius.circular(14),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: colorScheme
-                        .outlineVariant
-                        .withValues(
-                          alpha: 0.45,
-                        ),
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                   ),
                 ),
-                focusedBorder:
-                    OutlineInputBorder(
-                  borderRadius:
-                      BorderRadius.circular(14),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
                     color: colorScheme.primary,
                     width: 1.5,
@@ -643,37 +531,27 @@ class _AddCategoryPageState
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.8,
-                color:
-                    colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
 
             const SizedBox(height: 8),
 
             Material(
-              color:
-                  colorScheme.surfaceContainerLow,
-              borderRadius:
-                  BorderRadius.circular(14),
+              color: colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
               child: InkWell(
-                borderRadius:
-                    BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(14),
                 onTap: _pickColor,
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(
+                  padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 16,
                   ),
                   decoration: BoxDecoration(
-                    borderRadius:
-                        BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: colorScheme
-                          .outlineVariant
-                          .withValues(
-                            alpha: 0.45,
-                          ),
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                     ),
                   ),
                   child: Row(
@@ -684,9 +562,7 @@ class _AddCategoryPageState
                         decoration: BoxDecoration(
                           color: _selectedColor,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.black12,
-                          ),
+                          border: Border.all(color: Colors.black12),
                         ),
                       ),
 
@@ -694,17 +570,14 @@ class _AddCategoryPageState
 
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Category Color',
                               style: TextStyle(
                                 fontSize: 15,
-                                fontWeight:
-                                    FontWeight.w600,
-                                color: colorScheme
-                                    .onSurface,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
                               ),
                             ),
                             const SizedBox(height: 3),
@@ -712,8 +585,7 @@ class _AddCategoryPageState
                               'Tap to choose a color',
                               style: TextStyle(
                                 fontSize: 13,
-                                color: colorScheme
-                                    .onSurfaceVariant,
+                                color: colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -722,8 +594,7 @@ class _AddCategoryPageState
 
                       Icon(
                         Icons.color_lens_outlined,
-                        color:
-                            colorScheme.primary,
+                        color: colorScheme.primary,
                       ),
                     ],
                   ),
@@ -738,23 +609,13 @@ class _AddCategoryPageState
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _cancel,
-                    style:
-                        OutlinedButton.styleFrom(
-                      minimumSize:
-                          const Size.fromHeight(
-                        52,
-                      ),
-                      shape:
-                          RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(
-                          12,
-                        ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Cancel',
-                    ),
+                    child: const Text('Cancel'),
                   ),
                 ),
 
@@ -763,27 +624,15 @@ class _AddCategoryPageState
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _save,
-                    style:
-                        ElevatedButton.styleFrom(
-                      minimumSize:
-                          const Size.fromHeight(
-                        52,
-                      ),
-                      backgroundColor:
-                          colorScheme.primary,
-                      foregroundColor:
-                          colorScheme.onPrimary,
-                      shape:
-                          RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(
-                          12,
-                        ),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Add Category',
-                    ),
+                    child: const Text('Add Category'),
                   ),
                 ),
               ],
@@ -794,6 +643,7 @@ class _AddCategoryPageState
     );
   }
 }
+
 // Top-level payee selector sheet widget
 class _PayeeSelectorSheet extends StatefulWidget {
   final List<Map<String, dynamic>> payees;
@@ -852,370 +702,345 @@ class _PayeeSelectorSheetState extends State<_PayeeSelectorSheet> {
     });
   }
 
-Future<void> _addPayee() async {
-  FocusScope.of(context).unfocus();
+  Future<void> _addPayee() async {
+    FocusScope.of(context).unfocus();
 
-  final isIncome = widget.billType == BillType.income;
+    final isIncome = widget.billType == BillType.income;
 
-  final result = await Navigator.of(context).push<Map<String, dynamic>>(
-    MaterialPageRoute(
-      fullscreenDialog: true,
-      builder: (_) => _AddPayeePage(
-        billType: widget.billType,
+    final result = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _AddPayeePage(billType: widget.billType),
       ),
-    ),
-  );
+    );
 
-  if (result == null) return;
+    if (result == null) return;
 
-  final type = isIncome ? 'payer' : 'payee';
+    final type = isIncome ? 'payer' : 'payee';
 
-  final newPayee = <String, dynamic>{
-    'id': const Uuid().v4(),
-    'name': result['name'],
-    'type': type,
-    'categoryId': result['categoryId'],
-  };
-
-  try {
-    await DatabaseService.addPayee(newPayee);
+    final newPayee = <String, dynamic>{
+      'id': const Uuid().v4(),
+      'name': result['name'],
+      'type': type,
+      'categoryId': result['categoryId'],
+    };
 
     try {
-      await LookupsSyncHelper.syncPayeeOrPayer(newPayee);
-    } catch (_) {}
+      await DatabaseService.addPayee(newPayee);
 
-    await DatabaseService.updatePayeeReferences(newPayee);
+      try {
+        await LookupsSyncHelper.syncPayeeOrPayer(newPayee);
+      } catch (_) {}
 
-    if (!mounted) return;
+      await DatabaseService.updatePayeeReferences(newPayee);
 
-    _all = DatabaseService.getAllPayees()
-        .where(
-          (p) => (p['type'] ?? '').toString() == type,
-        )
-        .toList()
-      ..sort((a, b) {
-        final an = (a['name'] ?? '').toString().toLowerCase();
-        final bn = (b['name'] ?? '').toString().toLowerCase();
-        return an.compareTo(bn);
+      if (!mounted) return;
+
+      _all =
+          DatabaseService.getAllPayees()
+              .where((p) => (p['type'] ?? '').toString() == type)
+              .toList()
+            ..sort((a, b) {
+              final an = (a['name'] ?? '').toString().toLowerCase();
+              final bn = (b['name'] ?? '').toString().toLowerCase();
+              return an.compareTo(bn);
+            });
+
+      setState(() {
+        _filtered = _all
+            .where(
+              (p) =>
+                  (p['name'] ?? '').toString().toLowerCase().contains(_query),
+            )
+            .toList();
+
+        _selectedId = newPayee['id'] as String;
       });
 
-    setState(() {
-      _filtered = _all
-          .where(
-            (p) => (p['name'] ?? '')
-                .toString()
-                .toLowerCase()
-                .contains(_query),
-          )
-          .toList();
+      if (!mounted) return;
 
-      _selectedId = newPayee['id'] as String;
-    });
+      // Return the newly created payee/payer to Add Bill.
+      Navigator.pop(context, _selectedId);
+    } catch (e) {
+      if (!mounted) return;
 
-    if (!mounted) return;
-
-    // Return the newly created payee/payer to Add Bill.
-    Navigator.pop(context, _selectedId);
-  } catch (e) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isIncome
-              ? 'Unable to save payer: $e'
-              : 'Unable to save payee: $e',
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isIncome ? 'Unable to save payer: $e' : 'Unable to save payee: $e',
+          ),
+          backgroundColor: Colors.blueGrey[400],
         ),
-        backgroundColor: Colors.blueGrey[400],
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    final String titleText = widget.billType == BillType.expense
+        ? 'Select Payee'
+        : widget.billType == BillType.income
+        ? 'Select Payer'
+        : '';
+
+    final String searchHint = widget.billType == BillType.income
+        ? 'Search payers'
+        : 'Search payees';
+
+    return Scaffold(
+      backgroundColor: colorScheme.surface,
+      appBar: AppBar(
+        title: Text(titleText),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: widget.billType == BillType.income
+                ? 'Add payer'
+                : 'Add payee',
+            icon: const Icon(Icons.add_rounded),
+            onPressed: _addPayee,
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+              child: TextField(
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  hintText: searchHint,
+                  filled: true,
+                  fillColor: colorScheme.surfaceContainerLow,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: colorScheme.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+                onChanged: _onSearch,
+              ),
+            ),
+
+            Expanded(
+              child: _filtered.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.person_search_outlined,
+                              size: 48,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              _query.isEmpty
+                                  ? widget.billType == BillType.income
+                                        ? 'No payers yet'
+                                        : 'No payees yet'
+                                  : 'No matches found',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _query.isEmpty
+                                  ? 'Tap + to add one.'
+                                  : 'Try a different search.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                      itemCount: _filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, idx) {
+                        final p = _filtered[idx];
+
+                        final String name = (p['name'] ?? '').toString();
+
+                        String? categoryName;
+                        Color? categoryColor;
+
+                        if (p['categoryId'] != null &&
+                            p['categoryId'].toString().isNotEmpty) {
+                          final cat = DatabaseService.getCategoryById(
+                            p['categoryId'],
+                          );
+
+                          categoryName = cat?.name;
+                          categoryColor = cat?.color;
+                        }
+
+                        final bool isSelected = _selectedId == p['id'];
+
+                        return Material(
+                          color: isSelected
+                              ? colorScheme.primaryContainer.withValues(
+                                  alpha: 0.45,
+                                )
+                              : colorScheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () =>
+                                Navigator.pop(context, p['id'] as String),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? colorScheme.primary.withValues(
+                                          alpha: 0.55,
+                                        )
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          colorScheme.surfaceContainerHighest,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      widget.billType == BillType.income
+                                          ? Icons.person_outline_rounded
+                                          : Icons.storefront_outlined,
+                                      size: 22,
+                                      color: colorScheme.primary,
+                                    ),
+                                  ),
+
+                                  const SizedBox(width: 14),
+
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                            color: colorScheme.onSurface,
+                                          ),
+                                        ),
+
+                                        if (categoryName != null &&
+                                            categoryName.trim().isNotEmpty) ...[
+                                          const SizedBox(height: 5),
+                                          Row(
+                                            children: [
+                                              if (categoryColor != null) ...[
+                                                Container(
+                                                  width: 8,
+                                                  height: 8,
+                                                  decoration: BoxDecoration(
+                                                    color: categoryColor,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                              ],
+                                              Expanded(
+                                                child: Text(
+                                                  categoryName,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+
+                                  const SizedBox(width: 10),
+
+                                  if (isSelected)
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      color: colorScheme.primary,
+                                      size: 24,
+                                    )
+                                  else
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
-@override
-Widget build(BuildContext context) {
-  final colorScheme = Theme.of(context).colorScheme;
 
-  final String titleText = widget.billType == BillType.expense
-      ? 'Select Payee'
-      : widget.billType == BillType.income
-          ? 'Select Payer'
-          : '';
-
-  final String searchHint = widget.billType == BillType.income
-      ? 'Search payers'
-      : 'Search payees';
-
-  return Scaffold(
-    backgroundColor: colorScheme.surface,
-    appBar: AppBar(
-      title: Text(titleText),
-      centerTitle: true,
-      actions: [
-        IconButton(
-          tooltip: widget.billType == BillType.income
-              ? 'Add payer'
-              : 'Add payee',
-          icon: const Icon(Icons.add_rounded),
-          onPressed: _addPayee,
-        ),
-      ],
-    ),
-    body: SafeArea(
-      top: false,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-            child: TextField(
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search_rounded),
-                hintText: searchHint,
-                filled: true,
-                fillColor: colorScheme.surfaceContainerLow,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: colorScheme.outlineVariant.withValues(
-                      alpha: 0.45,
-                    ),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: colorScheme.primary,
-                    width: 1.5,
-                  ),
-                ),
-              ),
-              onChanged: _onSearch,
-            ),
-          ),
-
-          Expanded(
-            child: _filtered.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.person_search_outlined,
-                            size: 48,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            _query.isEmpty
-                                ? widget.billType == BillType.income
-                                    ? 'No payers yet'
-                                    : 'No payees yet'
-                                : 'No matches found',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _query.isEmpty
-                                ? 'Tap + to add one.'
-                                : 'Try a different search.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      6,
-                      16,
-                      24,
-                    ),
-                    itemCount: _filtered.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(height: 8),
-                    itemBuilder: (context, idx) {
-                      final p = _filtered[idx];
-
-                      final String name =
-                          (p['name'] ?? '').toString();
-
-                      String? categoryName;
-                      Color? categoryColor;
-
-                      if (p['categoryId'] != null &&
-                          p['categoryId'].toString().isNotEmpty) {
-                        final cat = DatabaseService.getCategoryById(
-                          p['categoryId'],
-                        );
-
-                        categoryName = cat?.name;
-                        categoryColor = cat?.color;
-                      }
-
-                      final bool isSelected =
-                          _selectedId == p['id'];
-
-                      return Material(
-                        color: isSelected
-                            ? colorScheme.primaryContainer.withValues(
-                                alpha: 0.45,
-                              )
-                            : colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.pop(
-                            context,
-                            p['id'] as String,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isSelected
-                                    ? colorScheme.primary.withValues(
-                                        alpha: 0.55,
-                                      )
-                                    : colorScheme.outlineVariant
-                                        .withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: colorScheme
-                                        .surfaceContainerHighest,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    widget.billType == BillType.income
-                                        ? Icons.person_outline_rounded
-                                        : Icons.storefront_outlined,
-                                    size: 22,
-                                    color: colorScheme.primary,
-                                  ),
-                                ),
-
-                                const SizedBox(width: 14),
-
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        name,
-                                        maxLines: 1,
-                                        overflow:
-                                            TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          color: colorScheme.onSurface,
-                                        ),
-                                      ),
-
-                                      if (categoryName != null &&
-                                          categoryName
-                                              .trim()
-                                              .isNotEmpty) ...[
-                                        const SizedBox(height: 5),
-                                        Row(
-                                          children: [
-                                            if (categoryColor !=
-                                                null) ...[
-                                              Container(
-                                                width: 8,
-                                                height: 8,
-                                                decoration:
-                                                    BoxDecoration(
-                                                  color: categoryColor,
-                                                  shape:
-                                                      BoxShape.circle,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                            ],
-                                            Expanded(
-                                              child: Text(
-                                                categoryName,
-                                                maxLines: 1,
-                                                overflow:
-                                                    TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  color: colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-
-                                const SizedBox(width: 10),
-
-                                if (isSelected)
-                                  Icon(
-                                    Icons.check_circle_rounded,
-                                    color: colorScheme.primary,
-                                    size: 24,
-                                  )
-                                else
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    color:
-                                        colorScheme.onSurfaceVariant,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-}
 class _AddPayeePage extends StatefulWidget {
   final BillType billType;
 
-  const _AddPayeePage({
-    required this.billType,
-  });
+  const _AddPayeePage({required this.billType});
 
   @override
   State<_AddPayeePage> createState() => _AddPayeePageState();
@@ -1258,45 +1083,44 @@ class _AddPayeePageState extends State<_AddPayeePage> {
 
     FocusScope.of(context).unfocus();
 
-    Navigator.of(context).pop(<String, dynamic>{
-      'name': name,
-      'categoryId': _categoryId,
-    });
+    Navigator.of(
+      context,
+    ).pop(<String, dynamic>{'name': name, 'categoryId': _categoryId});
   }
 
   Future<void> _selectCategory() {
     return AccountOperations.bind(_accountGeneration, () async {
-    FocusScope.of(context).unfocus();
+      FocusScope.of(context).unfocus();
 
-    final expectedType = _isIncome
-        ? CategoryType.income
-        : CategoryType.expense;
+      final expectedType = _isIncome
+          ? CategoryType.income
+          : CategoryType.expense;
 
-    final categories = DatabaseService.getAllCategories()
-        .where((category) => category.type == expectedType)
-        .where(_isDisplayableCategory)
-        .toList()
-      ..sort(
-        (a, b) =>
-            a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      final categories =
+          DatabaseService.getAllCategories()
+              .where((category) => category.type == expectedType)
+              .where(_isDisplayableCategory)
+              .toList()
+            ..sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+            );
+
+      final selected = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => _CategorySelectorSheet(
+            categories: categories,
+            initialSelectedId: _categoryId,
+            billType: widget.billType,
+          ),
+        ),
       );
 
-    final selected = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => _CategorySelectorSheet(
-          categories: categories,
-          initialSelectedId: _categoryId,
-          billType: widget.billType,
-        ),
-      ),
-    );
+      if (!mounted || selected == null) return;
 
-    if (!mounted || selected == null) return;
-
-    setState(() {
-      _categoryId = selected;
-    });
+      setState(() {
+        _categoryId = selected;
       });
+    });
   }
 
   @override
@@ -1317,23 +1141,15 @@ class _AddPayeePageState extends State<_AddPayeePage> {
           onPressed: _cancel,
           icon: const Icon(Icons.close_rounded),
         ),
-        title: Text(
-          _isIncome ? 'Add Payer' : 'Add Payee',
-        ),
+        title: Text(_isIncome ? 'Add Payer' : 'Add Payee'),
         centerTitle: true,
       ),
 
       body: SafeArea(
         top: false,
         child: ListView(
-          keyboardDismissBehavior:
-              ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            24,
-            20,
-            32,
-          ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           children: [
             Text(
               _isIncome
@@ -1367,9 +1183,7 @@ class _AddPayeePageState extends State<_AddPayeePage> {
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _save(),
               decoration: InputDecoration(
-                hintText: _isIncome
-                    ? 'Payer name'
-                    : 'Payee name',
+                hintText: _isIncome ? 'Payer name' : 'Payee name',
                 prefixIcon: Icon(
                   _isIncome
                       ? Icons.person_outline_rounded
@@ -1384,9 +1198,7 @@ class _AddPayeePageState extends State<_AddPayeePage> {
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: colorScheme.outlineVariant.withValues(
-                      alpha: 0.45,
-                    ),
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
@@ -1428,9 +1240,7 @@ class _AddPayeePageState extends State<_AddPayeePage> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: colorScheme.outlineVariant.withValues(
-                        alpha: 0.45,
-                      ),
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
                     ),
                   ),
                   child: Row(
@@ -1518,9 +1328,7 @@ class _AddPayeePageState extends State<_AddPayeePage> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: Text(
-                      _isIncome ? 'Add Payer' : 'Add Payee',
-                    ),
+                    child: Text(_isIncome ? 'Add Payer' : 'Add Payee'),
                   ),
                 ),
               ],
@@ -1531,6 +1339,7 @@ class _AddPayeePageState extends State<_AddPayeePage> {
     );
   }
 }
+
 // Top-level calculator bottom sheet widget
 class _AddAccountPage extends StatefulWidget {
   const _AddAccountPage();
@@ -1543,10 +1352,12 @@ class _AddAccountPageState extends State<_AddAccountPage> {
   final int _accountGeneration = AccountOperations.generation;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _institutionController = TextEditingController();
-  final TextEditingController _accountNumberController = TextEditingController();
+  final TextEditingController _accountNumberController =
+      TextEditingController();
   final TextEditingController _cardNumberController = TextEditingController();
-  final TextEditingController _balanceController =
-      TextEditingController(text: '0.0');
+  final TextEditingController _balanceController = TextEditingController(
+    text: '0.0',
+  );
   final TextEditingController _availableBalanceController =
       TextEditingController(text: '0.0');
 
@@ -1571,47 +1382,45 @@ class _AddAccountPageState extends State<_AddAccountPage> {
 
   Future<void> _addCustomType() {
     return AccountOperations.bind(_accountGeneration, () async {
-    FocusScope.of(context).unfocus();
-    final controller = TextEditingController();
+      FocusScope.of(context).unfocus();
+      final controller = TextEditingController();
 
-    final value = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Add account type'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Type name',
+      final value = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Add account type'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Type name'),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.isEmpty) return;
+                Navigator.pop(dialogContext, text);
+              },
+              child: const Text('Add'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              if (text.isEmpty) return;
-              Navigator.pop(dialogContext, text);
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
+      );
 
-    controller.dispose();
-    if (!mounted || value == null || value.trim().isEmpty) return;
+      controller.dispose();
+      if (!mounted || value == null || value.trim().isEmpty) return;
 
-    DatabaseService.addCustomAccountType(value.trim());
+      DatabaseService.addCustomAccountType(value.trim());
 
-    setState(() {
-      _customType = value.trim();
-    });
+      setState(() {
+        _customType = value.trim();
       });
+    });
   }
 
   void _save() {
@@ -1619,9 +1428,7 @@ class _AddAccountPageState extends State<_AddAccountPage> {
 
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter an account name'),
-        ),
+        const SnackBar(content: Text('Please enter an account name')),
       );
       return;
     }
@@ -1630,8 +1437,9 @@ class _AddAccountPageState extends State<_AddAccountPage> {
     final accountNumber = _accountNumberController.text.trim();
     final cardNumber = _cardNumberController.text.trim();
     final balance = double.tryParse(_balanceController.text.trim()) ?? 0.0;
-    final availableBalance =
-        double.tryParse(_availableBalanceController.text.trim());
+    final availableBalance = double.tryParse(
+      _availableBalanceController.text.trim(),
+    );
 
     FocusScope.of(context).unfocus();
 
@@ -1692,10 +1500,7 @@ class _AddAccountPageState extends State<_AddAccountPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.primary,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
       ),
     );
   }
@@ -1759,31 +1564,29 @@ class _AddAccountPageState extends State<_AddAccountPage> {
                       child: DropdownButton<String>(
                         value: selectedValue,
                         isExpanded: true,
-                        items: typeNames
-                            .map((type) {
-                              final match = AccountType.values.where(
-                                (candidate) =>
-                                    candidate.name.toLowerCase() ==
-                                    type.toLowerCase(),
-                              );
-                              final displayType = _formatType(type);
-                              return DropdownMenuItem<String>(
-                                value: type,
-                                child: Row(
-                                  children: [
-                                    AccountTypeIcon(
-                                      type: match.isNotEmpty
-                                          ? match.first
-                                          : AccountType.cash,
-                                      displayName: displayType,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(displayType),
-                                  ],
+                        items: typeNames.map((type) {
+                          final match = AccountType.values.where(
+                            (candidate) =>
+                                candidate.name.toLowerCase() ==
+                                type.toLowerCase(),
+                          );
+                          final displayType = _formatType(type);
+                          return DropdownMenuItem<String>(
+                            value: type,
+                            child: Row(
+                              children: [
+                                AccountTypeIcon(
+                                  type: match.isNotEmpty
+                                      ? match.first
+                                      : AccountType.cash,
+                                  displayName: displayType,
                                 ),
-                              );
-                            })
-                            .toList(),
+                                const SizedBox(width: 10),
+                                Text(displayType),
+                              ],
+                            ),
+                          );
+                        }).toList(),
                         onChanged: (value) {
                           if (value == null) return;
 
@@ -2258,228 +2061,100 @@ class _AddBillScreenState extends State<AddBillScreen> {
     return _categories;
   }
 
- @override
-Widget build(BuildContext context) {
-  final colorScheme = Theme.of(context).colorScheme;
-  final bottomClearance = MediaQuery.paddingOf(context).bottom + 32;
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bottomClearance = MediaQuery.paddingOf(context).bottom + 32;
 
-  final screenTitle = widget.isDuplicate
-      ? 'Duplicate Bill'
-      : widget.existingBill != null
-          ? 'Edit Bill'
-          : 'Add Bill';
+    final screenTitle = widget.isDuplicate
+        ? 'Duplicate Bill'
+        : widget.existingBill != null
+        ? 'Edit Bill'
+        : 'Add Bill';
 
-  return Scaffold(
-    resizeToAvoidBottomInset: true,
-    backgroundColor: colorScheme.surface,
-    appBar: AppBar(
-      leading: const BackButton(),
-      title: Text(screenTitle),
-      centerTitle: true,
-      backgroundColor: colorScheme.primary,
-      foregroundColor: colorScheme.onPrimary,
-      elevation: 0,
-    ),
-    body: SafeArea(
-      top: false,
-      child: Form(
-        key: _formKey,
-        child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            20,
-            16,
-            bottomClearance,
-          ),
-          children: [
-            _buildSectionLabel('TYPE'),
-            const SizedBox(height: 8),
-            _buildTypeToggle(),
-
-            const SizedBox(height: 24),
-
-            _buildSectionLabel('AMOUNT'),
-            const SizedBox(height: 8),
-            _buildAmountField(),
-
-            const SizedBox(height: 24),
-
-            if (_billType == BillType.transfer) ...[
-              _buildSectionLabel('TRANSFER'),
-              const SizedBox(height: 8),
-              _buildFormSection(
-                children: [
-                  _buildFromAccountSelector(),
-                  _buildSectionDivider(),
-                  _buildToAccountSelector(),
-                ],
-              ),
-            ] else ...[
-              _buildSectionLabel(
-                _billType == BillType.income
-                    ? 'INCOME DETAILS'
-                    : 'BILL DETAILS',
-              ),
-              const SizedBox(height: 8),
-              _buildFormSection(
-                children: [
-                  _buildPayeeSelector(),
-                  _buildSectionDivider(),
-                  _buildCategorySelector(),
-                  _buildSectionDivider(),
-                  _buildAccountSelector(),
-                ],
-              ),
-            ],
-
-            const SizedBox(height: 24),
-
-            _buildSectionLabel('SCHEDULE'),
-            const SizedBox(height: 8),
-            _buildFormSection(
-              children: [
-                _buildDueDateSelector(),
-                _buildSectionDivider(),
-                _buildRecurrenceField(),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-
-            _buildSectionLabel('NOTES'),
-            const SizedBox(height: 8),
-            _buildNotesField(),
-
-            const SizedBox(height: 28),
-
-            _buildSaveButton(),
-
-            const SizedBox(height: 12),
-          ],
-        ),
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      backgroundColor: colorScheme.surface,
+      appBar: AppBar(
+        leading: const BackButton(),
+        title: Text(screenTitle),
+        centerTitle: true,
+        backgroundColor: colorScheme.primary,
+        foregroundColor: colorScheme.onPrimary,
+        elevation: 0,
       ),
-    ),
-  );
-}
-
-Widget _buildSectionLabel(String text) {
-  final colorScheme = Theme.of(context).colorScheme;
-
-  return Padding(
-    padding: const EdgeInsets.only(left: 4),
-    child: Text(
-      text,
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-        color: colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
-}
-
-Widget _buildFormSection({
-  required List<Widget> children,
-}) {
-  final colorScheme = Theme.of(context).colorScheme;
-
-  return Container(
-    decoration: BoxDecoration(
-      color: colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.45),
-      ),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: children,
-    ),
-  );
-}
-
-Widget _buildSectionDivider() {
-  final colorScheme = Theme.of(context).colorScheme;
-
-  return Divider(
-    height: 1,
-    thickness: 1,
-    indent: 56,
-    color: colorScheme.outlineVariant.withValues(alpha: 0.45),
-  );
-}
-
- Widget _buildTypeToggle() {
-  final colorScheme = Theme.of(context).colorScheme;
-
-  Widget buildOption({
-    required BillType type,
-    required String label,
-    required IconData icon,
-  }) {
-    final isSelected = _billType == type;
-
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          if (_billType == type) return;
-
-          setState(() {
-            _billType = type;
-
-            _selectedPayeeId = null;
-            _selectedCategoryId = null;
-            _selectedAccountId = null;
-            _fromAccountId = null;
-            _toAccountId = null;
-
-            _notesController.clear();
-            _didUserEditNotes = true;
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: 13,
-          ),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? colorScheme.primary
-                : colorScheme.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+      body: SafeArea(
+        top: false,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(16, 20, 16, bottomClearance),
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isSelected
-                    ? colorScheme.onPrimary
-                    : colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: isSelected
-                      ? colorScheme.onPrimary
-                      : colorScheme.onSurface,
+              _buildSectionLabel('TYPE'),
+              const SizedBox(height: 8),
+              _buildTypeToggle(),
+
+              const SizedBox(height: 24),
+
+              _buildSectionLabel('AMOUNT'),
+              const SizedBox(height: 8),
+              _buildAmountField(),
+
+              const SizedBox(height: 24),
+
+              if (_billType == BillType.transfer) ...[
+                _buildSectionLabel('TRANSFER'),
+                const SizedBox(height: 8),
+                _buildFormSection(
+                  children: [
+                    _buildFromAccountSelector(),
+                    _buildSectionDivider(),
+                    _buildToAccountSelector(),
+                  ],
                 ),
+              ] else ...[
+                _buildSectionLabel(
+                  _billType == BillType.income
+                      ? 'INCOME DETAILS'
+                      : 'BILL DETAILS',
+                ),
+                const SizedBox(height: 8),
+                _buildFormSection(
+                  children: [
+                    _buildPayeeSelector(),
+                    _buildSectionDivider(),
+                    _buildCategorySelector(),
+                    _buildSectionDivider(),
+                    _buildAccountSelector(),
+                  ],
+                ),
+              ],
+
+              const SizedBox(height: 24),
+
+              _buildSectionLabel('SCHEDULE'),
+              const SizedBox(height: 8),
+              _buildFormSection(
+                children: [
+                  _buildDueDateSelector(),
+                  _buildSectionDivider(),
+                  _buildRecurrenceField(),
+                ],
               ),
+
+              const SizedBox(height: 24),
+
+              _buildSectionLabel('NOTES'),
+              const SizedBox(height: 8),
+              _buildNotesField(),
+
+              const SizedBox(height: 28),
+
+              _buildSaveButton(),
+
+              const SizedBox(height: 12),
             ],
           ),
         ),
@@ -2487,224 +2162,317 @@ Widget _buildSectionDivider() {
     );
   }
 
-  return Row(
-    children: [
-      buildOption(
-        type: BillType.expense,
-        label: 'Expense',
-        icon: Icons.arrow_upward_rounded,
-      ),
-      const SizedBox(width: 10),
-      buildOption(
-        type: BillType.income,
-        label: 'Income',
-        icon: Icons.arrow_downward_rounded,
-      ),
-    ],
-  );
-}
+  Widget _buildSectionLabel(String text) {
+    final colorScheme = Theme.of(context).colorScheme;
 
-  Widget _buildAmountField() {
-  final colorScheme = Theme.of(context).colorScheme;
-
-  final amountColor = _billType == BillType.income
-      ? AppTheme.incomeGreen
-      : AppTheme.expenseRed;
-
-  return Container(
-    decoration: BoxDecoration(
-      color: colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.45),
-      ),
-    ),
-    child: TextFormField(
-      controller: _amountController,
-      keyboardType: const TextInputType.numberWithOptions(
-        decimal: true,
-      ),
-      textInputAction: TextInputAction.done,
-      style: const TextStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.w600,
-      ),
-      decoration: InputDecoration(
-        hintText: '0.00',
-        border: InputBorder.none,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 20,
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: colorScheme.onSurfaceVariant,
         ),
-        prefixIcon: Padding(
-          padding: const EdgeInsets.only(
-            left: 18,
-            right: 12,
-          ),
-          child: Text(
-            '\$',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: amountColor,
+      ),
+    );
+  }
+
+  Widget _buildFormSection({required List<Widget> children}) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+
+  Widget _buildSectionDivider() {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Divider(
+      height: 1,
+      thickness: 1,
+      indent: 56,
+      color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+    );
+  }
+
+  Widget _buildTypeToggle() {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    Widget buildOption({
+      required BillType type,
+      required String label,
+      required IconData icon,
+    }) {
+      final isSelected = _billType == type;
+
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            if (_billType == type) return;
+
+            setState(() {
+              _billType = type;
+
+              _selectedPayeeId = null;
+              _selectedCategoryId = null;
+              _selectedAccountId = null;
+              _fromAccountId = null;
+              _toAccountId = null;
+
+              _notesController.clear();
+              _didUserEditNotes = true;
+            });
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            decoration: BoxDecoration(
+              color: isSelected ? colorScheme.primary : colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected
+                    ? colorScheme.primary
+                    : colorScheme.outlineVariant,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
+                  color: isSelected
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected
+                        ? colorScheme.onPrimary
+                        : colorScheme.onSurface,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        prefixIconConstraints: const BoxConstraints(
-          minWidth: 0,
-          minHeight: 0,
+      );
+    }
+
+    return Row(
+      children: [
+        buildOption(
+          type: BillType.expense,
+          label: 'Expense',
+          icon: Icons.arrow_upward_rounded,
         ),
-        suffixIcon: IconButton(
-          tooltip: 'Calculator',
-          icon: const Icon(
-            Icons.calculate_outlined,
-            size: 26,
-          ),
-          onPressed: () async {
-            FocusScope.of(context).unfocus();
+        const SizedBox(width: 10),
+        buildOption(
+          type: BillType.income,
+          label: 'Income',
+          icon: Icons.arrow_downward_rounded,
+        ),
+      ],
+    );
+  }
 
-            final result = await showModalBottomSheet<double?>(
-              context: context,
-              isScrollControlled: true,
-              builder: (_) => FractionallySizedBox(
-                heightFactor: 0.6,
-                child: _CalculatorSheet(
-                  initialValue: _amountController.text,
-                ),
-              ),
-            );
+  Widget _buildAmountField() {
+    final colorScheme = Theme.of(context).colorScheme;
 
-            if (!mounted || result == null) return;
+    final amountColor = _billType == BillType.income
+        ? AppTheme.incomeGreen
+        : AppTheme.expenseRed;
 
-            setState(() {
-              _amountController.text = result.toStringAsFixed(2);
-            });
-          },
+    return Container(
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
-      validator: (value) {
-        if (value == null || value.trim().isEmpty) {
-          return 'Please enter an amount';
-        }
+      child: TextFormField(
+        controller: _amountController,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textInputAction: TextInputAction.done,
+        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+        decoration: InputDecoration(
+          hintText: '0.00',
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 20,
+          ),
+          prefixIcon: Padding(
+            padding: const EdgeInsets.only(left: 18, right: 12),
+            child: Text(
+              '\$',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: amountColor,
+              ),
+            ),
+          ),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 0,
+            minHeight: 0,
+          ),
+          suffixIcon: IconButton(
+            tooltip: 'Calculator',
+            icon: const Icon(Icons.calculate_outlined, size: 26),
+            onPressed: () async {
+              FocusScope.of(context).unfocus();
 
-        final amount = double.tryParse(value.trim());
+              final result = await showModalBottomSheet<double?>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => FractionallySizedBox(
+                  heightFactor: 0.6,
+                  child: _CalculatorSheet(initialValue: _amountController.text),
+                ),
+              );
 
-        if (amount == null || amount <= 0) {
-          return 'Please enter a valid amount';
-        }
+              if (!mounted || result == null) return;
 
-        return null;
-      },
-    ),
-  );
-}
+              setState(() {
+                _amountController.text = result.toStringAsFixed(2);
+              });
+            },
+          ),
+        ),
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) {
+            return 'Please enter an amount';
+          }
+
+          final amount = double.tryParse(value.trim());
+
+          if (amount == null || amount <= 0) {
+            return 'Please enter a valid amount';
+          }
+
+          return null;
+        },
+      ),
+    );
+  }
 
   Widget _buildDueDateSelector() {
-   return ListTile(
-        leading: const Icon(Icons.calendar_today),
-        title: const Text('Due Date'),
-        subtitle: Text(DateFormat.yMMMd().format(_dueDate)),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: _selectDueDate,
+    return ListTile(
+      leading: const Icon(Icons.calendar_today),
+      title: const Text('Due Date'),
+      subtitle: Text(DateFormat.yMMMd().format(_dueDate)),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: _selectDueDate,
     );
   }
 
   Future<void> _selectDueDate() {
     return AccountOperations.bind(_accountGeneration, () async {
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: _dueDate,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
-    );
-    if (picked != null && picked != _dueDate) {
-      final previousDueDate = _dueDate;
-      setState(() {
-        _dueDate = picked;
-        if (_recurrence == Recurrence.weekly) {
-          final weekdays = {...?_recurrenceWeekdays};
-          if (weekdays.isEmpty) {
-            _recurrenceWeekdays = null;
-          } else {
-            if (weekdays.length == 1 &&
-                weekdays.contains(previousDueDate.weekday)) {
-              _recurrenceWeekdays = <int>[picked.weekday];
+      final DateTime? picked = await showDatePicker(
+        context: context,
+        initialDate: _dueDate,
+        firstDate: DateTime.now().subtract(const Duration(days: 365)),
+        lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
+      );
+      if (picked != null && picked != _dueDate) {
+        final previousDueDate = _dueDate;
+        setState(() {
+          _dueDate = picked;
+          if (_recurrence == Recurrence.weekly) {
+            final weekdays = {...?_recurrenceWeekdays};
+            if (weekdays.isEmpty) {
+              _recurrenceWeekdays = null;
             } else {
-              weekdays.add(picked.weekday);
-              _recurrenceWeekdays = weekdays.toList()..sort();
+              if (weekdays.length == 1 &&
+                  weekdays.contains(previousDueDate.weekday)) {
+                _recurrenceWeekdays = <int>[picked.weekday];
+              } else {
+                weekdays.add(picked.weekday);
+                _recurrenceWeekdays = weekdays.toList()..sort();
+              }
+            }
+          } else if (_recurrence == Recurrence.monthly) {
+            final days = {...?_customDays};
+            if (days.isEmpty) {
+              _customDays = null;
+            } else if (days.contains(99)) {
+              _customDays = <int>[99];
+            } else if (days.length == 1 && days.contains(previousDueDate.day)) {
+              _customDays = <int>[picked.day];
+            } else {
+              days.add(picked.day);
+              _customDays = days.toList()..sort();
             }
           }
-        } else if (_recurrence == Recurrence.monthly) {
-          final days = {...?_customDays};
-          if (days.isEmpty) {
-            _customDays = null;
-          } else if (days.contains(99)) {
-            _customDays = <int>[99];
-          } else if (days.length == 1 && days.contains(previousDueDate.day)) {
-            _customDays = <int>[picked.day];
-          } else {
-            days.add(picked.day);
-            _customDays = days.toList()..sort();
-          }
-        }
-      });
-    }
-      });
+        });
+      }
+    });
   }
 
   // _buildRecurrenceSelector removed in favor of _buildRecurrenceField
 
- Widget _buildRecurrenceField() {
-  return ListTile(
-    leading: const Icon(Icons.repeat),
-    title: const Text('Recurrence'),
-    subtitle: Text(_recurrenceSummary()),
-    trailing: const Icon(
-      Icons.arrow_forward_ios,
-      size: 16,
-    ),
-    onTap: () async {
-      final result =
-          await Navigator.of(context).push<_RecurrenceResult>(
-        MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => _RecurrencePage(
-            recurrence: _recurrence,
-            forever: _recurrenceForever,
-            endDate: _recurrenceEndDate,
-            interval: _recurrenceInterval,
-            weekdays: _recurrenceWeekdays,
-            customDays: _customDays,
+  Widget _buildRecurrenceField() {
+    return ListTile(
+      leading: const Icon(Icons.repeat),
+      title: const Text('Recurrence'),
+      subtitle: Text(_recurrenceSummary()),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () async {
+        final result = await Navigator.of(context).push<_RecurrenceResult>(
+          MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => _RecurrencePage(
+              recurrence: _recurrence,
+              forever: _recurrenceForever,
+              endDate: _recurrenceEndDate,
+              interval: _recurrenceInterval,
+              weekdays: _recurrenceWeekdays,
+              customDays: _customDays,
+            ),
           ),
-        ),
-      );
+        );
 
-      if (!mounted || result == null) return;
+        if (!mounted || result == null) return;
 
-      setState(() {
-        _recurrence = result.recurrence;
-        _recurrenceForever = result.forever;
-        _recurrenceEndDate =
-            result.forever ? null : result.endDate;
-        _recurrenceInterval = result.interval;
+        setState(() {
+          _recurrence = result.recurrence;
+          _recurrenceForever = result.forever;
+          _recurrenceEndDate = result.forever ? null : result.endDate;
+          _recurrenceInterval = result.interval;
 
-        _recurrenceWeekdays =
-            result.recurrence == Recurrence.weekly
-                ? (result.weekdays.isEmpty
+          _recurrenceWeekdays = result.recurrence == Recurrence.weekly
+              ? (result.weekdays.isEmpty
                     ? null
                     : (result.weekdays.toList()..sort()))
-                : null;
+              : null;
 
-        if (result.recurrence == Recurrence.monthly) {
-          _customDays =
-              _normalizeMonthlyCustomDays(result.customDays);
-        } else {
-          _customDays = null;
-        }
-      });
-    },
-  );
-}
+          if (result.recurrence == Recurrence.monthly) {
+            _customDays = _normalizeMonthlyCustomDays(result.customDays);
+          } else {
+            _customDays = null;
+          }
+        });
+      },
+    );
+  }
 
   String _recurrenceSummary() {
     final interval = _recurrenceInterval <= 0 ? 1 : _recurrenceInterval;
@@ -2753,111 +2521,104 @@ Widget _buildSectionDivider() {
 
   // recurrence end date selection is handled inside the recurrence modal
 
-Widget _buildNotesField() {
-  final colorScheme = Theme.of(context).colorScheme;
+  Widget _buildNotesField() {
+    final colorScheme = Theme.of(context).colorScheme;
 
-  return TextFormField(
-    controller: _notesController,
-    textCapitalization: TextCapitalization.sentences,
-    minLines: 2,
-    maxLines: 3,
-    onChanged: (_) {
-      if (!_didUserEditNotes) {
-        setState(() => _didUserEditNotes = true);
-      }
-    },
-    decoration: InputDecoration(
-      hintText: 'Optional notes about this bill',
-      hintStyle: TextStyle(
-        color: colorScheme.onSurfaceVariant,
-      ),
-      filled: true,
-      fillColor: colorScheme.surfaceContainerLow,
-      contentPadding: const EdgeInsets.all(16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.outlineVariant.withValues(
-            alpha: 0.45,
+    return TextFormField(
+      controller: _notesController,
+      textCapitalization: TextCapitalization.sentences,
+      minLines: 2,
+      maxLines: 3,
+      onChanged: (_) {
+        if (!_didUserEditNotes) {
+          setState(() => _didUserEditNotes = true);
+        }
+      },
+      decoration: InputDecoration(
+        hintText: 'Optional notes about this bill',
+        hintStyle: TextStyle(color: colorScheme.onSurfaceVariant),
+        filled: true,
+        fillColor: colorScheme.surfaceContainerLow,
+        contentPadding: const EdgeInsets.all(16),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
         ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.primary,
-          width: 1.5,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildPayeeSelector() {
     return ListTile(
-        leading: const Icon(Icons.person),
-        title: Text(_billType == BillType.income ? 'Payer' : 'Payee'),
-        subtitle: Text(
-          _selectedPayeeId == null
-              ? (_billType == BillType.income ? 'Select payer' : 'Select payee')
-              : (_payees.firstWhere(
-                      (p) => p['id'] == _selectedPayeeId,
-                      orElse: () => {'name': 'Unknown'},
-                    )['name']
-                    as String),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: () async {
-          final selected = await showModalBottomSheet<String?>(
-            context: context,
-            isScrollControlled: true,
-            builder: (_) => FractionallySizedBox(
-              heightFactor: 0.85,
-              child: _PayeeSelectorSheet(
-                payees: _visiblePayees,
-                initialSelectedId: _selectedPayeeId,
-                billType: _billType,
-              ),
+      leading: const Icon(Icons.person),
+      title: Text(_billType == BillType.income ? 'Payer' : 'Payee'),
+      subtitle: Text(
+        _selectedPayeeId == null
+            ? (_billType == BillType.income ? 'Select payer' : 'Select payee')
+            : (_payees.firstWhere(
+                    (p) => p['id'] == _selectedPayeeId,
+                    orElse: () => {'name': 'Unknown'},
+                  )['name']
+                  as String),
+      ),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () async {
+        final selected = await showModalBottomSheet<String?>(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => FractionallySizedBox(
+            heightFactor: 0.85,
+            child: _PayeeSelectorSheet(
+              payees: _visiblePayees,
+              initialSelectedId: _selectedPayeeId,
+              billType: _billType,
             ),
-          );
-          if (selected != null) {
-            // Refresh payees from storage so newly added payees are present
-            final updatedPayees = DatabaseService.getAllPayees();
-            setState(() {
-              _payees = updatedPayees;
-              _selectedPayeeId = selected;
-            });
+          ),
+        );
+        if (selected != null) {
+          // Refresh payees from storage so newly added payees are present
+          final updatedPayees = DatabaseService.getAllPayees();
+          setState(() {
+            _payees = updatedPayees;
+            _selectedPayeeId = selected;
+          });
 
-            // Ensure our categories list is up-to-date so the category lookup
-            // used by the UI can find newly created categories.
-            final updatedCategories = DatabaseService.getAllCategories();
-            try {
-              final p = _payees.firstWhere(
-                (p) => p['id'] == selected,
-                orElse: () => <String, dynamic>{},
-              );
-              if (p.containsKey('categoryId') && p['categoryId'] != null) {
-                setState(() {
-                  _categories = updatedCategories;
-                  _selectedCategoryId = p['categoryId'] as String?;
-                });
-              } else {
-                // Update categories list even if payee has no category
-                setState(() {
-                  _categories = updatedCategories;
-                });
-              }
-            } catch (_) {
+          // Ensure our categories list is up-to-date so the category lookup
+          // used by the UI can find newly created categories.
+          final updatedCategories = DatabaseService.getAllCategories();
+          try {
+            final p = _payees.firstWhere(
+              (p) => p['id'] == selected,
+              orElse: () => <String, dynamic>{},
+            );
+            if (p.containsKey('categoryId') && p['categoryId'] != null) {
+              setState(() {
+                _categories = updatedCategories;
+                _selectedCategoryId = p['categoryId'] as String?;
+              });
+            } else {
+              // Update categories list even if payee has no category
               setState(() {
                 _categories = updatedCategories;
               });
             }
+          } catch (_) {
+            setState(() {
+              _categories = updatedCategories;
+            });
           }
-        },
+        }
+      },
     );
   }
 
@@ -2927,17 +2688,18 @@ Widget _buildNotesField() {
                             return;
                           }
 
-                          final newAccount =
-                              await Navigator.of(selectorContext).push<Account>(
-                            MaterialPageRoute(
-                              fullscreenDialog: true,
-                              builder: (_) => const _AddAccountPage(),
-                            ),
-                          );
+                          final newAccount = await Navigator.of(selectorContext)
+                              .push<Account>(
+                                MaterialPageRoute(
+                                  fullscreenDialog: true,
+                                  builder: (_) => const _AddAccountPage(),
+                                ),
+                              );
 
                           if (newAccount == null) return;
 
                           await DatabaseService.addAccount(newAccount);
+                          unawaited(AnalyticsService.event('account_created'));
                           final updated = DatabaseService.getAllAccounts();
 
                           if (!mounted) return;
@@ -2958,9 +2720,9 @@ Widget _buildNotesField() {
                           child: Text(
                             'No accounts yet',
                             style: TextStyle(
-                              color: Theme.of(selectorContext)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                              color: Theme.of(
+                                selectorContext,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         )
@@ -2977,8 +2739,9 @@ Widget _buildNotesField() {
 
                             final accountType = account.typeDisplayName;
 
-                            final colorScheme =
-                                Theme.of(selectorContext).colorScheme;
+                            final colorScheme = Theme.of(
+                              selectorContext,
+                            ).colorScheme;
                             final primary = colorScheme.primary;
 
                             return Material(
@@ -2988,10 +2751,8 @@ Widget _buildNotesField() {
                               borderRadius: BorderRadius.circular(16),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(16),
-                                onTap: () => Navigator.pop(
-                                  selectorContext,
-                                  accountId,
-                                ),
+                                onTap: () =>
+                                    Navigator.pop(selectorContext, accountId),
                                 child: Container(
                                   constraints: const BoxConstraints(
                                     minHeight: 68,
@@ -3006,7 +2767,7 @@ Widget _buildNotesField() {
                                       color: isSelected
                                           ? primary.withValues(alpha: 0.75)
                                           : colorScheme.outlineVariant
-                                              .withValues(alpha: 0.75),
+                                                .withValues(alpha: 0.75),
                                       width: isSelected ? 1.2 : 1,
                                     ),
                                   ),
@@ -3019,8 +2780,9 @@ Widget _buildNotesField() {
                                           color: isSelected
                                               ? colorScheme.surface
                                               : Colors.transparent,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
                                         ),
                                         alignment: Alignment.center,
                                         child: AccountTypeIcon(
@@ -3100,686 +2862,672 @@ Widget _buildNotesField() {
 
   Widget _buildFromAccountSelector() {
     return ListTile(
-        leading: _accountIconForId(_fromAccountId, Icons.arrow_forward),
-        title: const Text('From'),
-        subtitle: Text(
-          _fromAccountId == null
-              ? 'Select from'
-              : (() {
-                  try {
-                    final found = accountList.firstWhere(
-                      (a) => a is Account
-                          ? a.id == _fromAccountId
-                          : (a['id'] == _fromAccountId),
-                    );
-                    if (found is Account) return found.name;
-                    if (found is Map && found.containsKey('name'))
-                      return found['name'] as String;
-                  } catch (_) {}
-                  return 'Unknown';
-                }()),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: () async {
-          final selected = await showModalBottomSheet<String?>(
-            context: context,
-            isScrollControlled: true,
-            builder: (ctx) => FractionallySizedBox(
-              heightFactor: 0.85,
-              child: StatefulBuilder(
-                builder: (ctx2, setState2) {
-                  return Scaffold(
-                    appBar: AppBar(
-                      title: const Text('Select Account'),
-                      backgroundColor: Theme.of(ctx2).colorScheme.primary,
-                      foregroundColor: Colors.white,
-                      actions: [
-                        IconButton(
-                          icon: const Icon(Icons.add),
-                          onPressed: () async {
-                            // delegate to same add flow as account selector
-                            final nameCtrl = TextEditingController();
-                            final institutionCtrl = TextEditingController();
-                            final accNumCtrl = TextEditingController();
-                            final cardNumCtrl = TextEditingController();
-                            AccountType selectedType = AccountType.cash;
-                            final balCtrl = TextEditingController(text: '0.0');
-                            final availCtrl = TextEditingController(
-                              text: '0.0',
-                            );
-                            String? customType;
-                            final res = await showDialog<Account?>(
-                              context: ctx2,
-                              builder: (dctx) => StatefulBuilder(
-                                builder: (dctx, dset) {
-                                  return AlertDialog(
-                                    title: const Center(
-                                      child: Text('Add Account'),
-                                    ),
-                                    content: SingleChildScrollView(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              const Text('Type:'),
-                                              const SizedBox(width: 12),
-                                              DropdownButton<AccountType>(
-                                                value: selectedType,
-                                                onChanged: (v) {
-                                                  if (v != null)
-                                                    dset(
-                                                      () => selectedType = v,
-                                                    );
-                                                },
-                                                items: AccountType.values
-                                                    .map(
-                                                      (t) => DropdownMenuItem(
-                                                        value: t,
-                                                        child: Row(
-                                                          children: [
-                                                            AccountTypeIcon(
-                                                              type: t,
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 8,
-                                                            ),
-                                                            Text(
-                                                              t == AccountType.bank
-                                                                  ? 'Checking'
-                                                                  : t == AccountType.investment
-                                                                  ? 'Savings'
-                                                                  : t.name,
-                                                            ),
-                                                          ],
+      leading: _accountIconForId(_fromAccountId, Icons.arrow_forward),
+      title: const Text('From'),
+      subtitle: Text(
+        _fromAccountId == null
+            ? 'Select from'
+            : (() {
+                try {
+                  final found = accountList.firstWhere(
+                    (a) => a is Account
+                        ? a.id == _fromAccountId
+                        : (a['id'] == _fromAccountId),
+                  );
+                  if (found is Account) return found.name;
+                  if (found is Map && found.containsKey('name'))
+                    return found['name'] as String;
+                } catch (_) {}
+                return 'Unknown';
+              }()),
+      ),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () async {
+        final selected = await showModalBottomSheet<String?>(
+          context: context,
+          isScrollControlled: true,
+          builder: (ctx) => FractionallySizedBox(
+            heightFactor: 0.85,
+            child: StatefulBuilder(
+              builder: (ctx2, setState2) {
+                return Scaffold(
+                  appBar: AppBar(
+                    title: const Text('Select Account'),
+                    backgroundColor: Theme.of(ctx2).colorScheme.primary,
+                    foregroundColor: Colors.white,
+                    actions: [
+                      IconButton(
+                        icon: const Icon(Icons.add),
+                        onPressed: () async {
+                          // delegate to same add flow as account selector
+                          final nameCtrl = TextEditingController();
+                          final institutionCtrl = TextEditingController();
+                          final accNumCtrl = TextEditingController();
+                          final cardNumCtrl = TextEditingController();
+                          AccountType selectedType = AccountType.cash;
+                          final balCtrl = TextEditingController(text: '0.0');
+                          final availCtrl = TextEditingController(text: '0.0');
+                          String? customType;
+                          final res = await showDialog<Account?>(
+                            context: ctx2,
+                            builder: (dctx) => StatefulBuilder(
+                              builder: (dctx, dset) {
+                                return AlertDialog(
+                                  title: const Center(
+                                    child: Text('Add Account'),
+                                  ),
+                                  content: SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            const Text('Type:'),
+                                            const SizedBox(width: 12),
+                                            DropdownButton<AccountType>(
+                                              value: selectedType,
+                                              onChanged: (v) {
+                                                if (v != null)
+                                                  dset(() => selectedType = v);
+                                              },
+                                              items: AccountType.values
+                                                  .map(
+                                                    (t) => DropdownMenuItem(
+                                                      value: t,
+                                                      child: Row(
+                                                        children: [
+                                                          AccountTypeIcon(
+                                                            type: t,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 8,
+                                                          ),
+                                                          Text(
+                                                            t ==
+                                                                    AccountType
+                                                                        .bank
+                                                                ? 'Checking'
+                                                                : t ==
+                                                                      AccountType
+                                                                          .investment
+                                                                ? 'Savings'
+                                                                : t.name,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  )
+                                                  .toList(),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.add_circle_outline,
+                                              ),
+                                              tooltip: 'Add custom type',
+                                              onPressed: () async {
+                                                final textCtrl =
+                                                    TextEditingController();
+                                                final res = await showDialog<String?>(
+                                                  context: dctx,
+                                                  builder: (tctx) => AlertDialog(
+                                                    title: const Text(
+                                                      'Add account type',
+                                                    ),
+                                                    content: TextField(
+                                                      controller: textCtrl,
+                                                      textCapitalization:
+                                                          TextCapitalization
+                                                              .sentences,
+                                                      decoration:
+                                                          const InputDecoration(
+                                                            labelText:
+                                                                'Type name',
+                                                          ),
+                                                    ),
+                                                    actions: [
+                                                      TextButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(tctx),
+                                                        child: const Text(
+                                                          'Cancel',
                                                         ),
                                                       ),
-                                                    )
-                                                    .toList(),
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.add_circle_outline,
+                                                      TextButton(
+                                                        onPressed: () {
+                                                          final v = textCtrl
+                                                              .text
+                                                              .trim();
+                                                          if (v.isEmpty) return;
+                                                          Navigator.pop(
+                                                            tctx,
+                                                            v,
+                                                          );
+                                                        },
+                                                        child: const Text(
+                                                          'Add',
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                );
+                                                if (res != null)
+                                                  dset(() => customType = res);
+                                              },
+                                            ),
+                                            if (customType != null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  left: 8.0,
                                                 ),
-                                                tooltip: 'Add custom type',
-                                                onPressed: () async {
-                                                  final textCtrl =
-                                                      TextEditingController();
-                                                  final res = await showDialog<String?>(
-                                                    context: dctx,
-                                                    builder: (tctx) => AlertDialog(
-                                                      title: const Text(
-                                                        'Add account type',
-                                                      ),
-                                                      content: TextField(
-                                                        controller: textCtrl,
-                                                        textCapitalization:
-                                                            TextCapitalization
-                                                                .sentences,
-                                                        decoration:
-                                                            const InputDecoration(
-                                                              labelText:
-                                                                  'Type name',
-                                                            ),
-                                                      ),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                tctx,
-                                                              ),
-                                                          child: const Text(
-                                                            'Cancel',
-                                                          ),
-                                                        ),
-                                                        TextButton(
-                                                          onPressed: () {
-                                                            final v = textCtrl
-                                                                .text
-                                                                .trim();
-                                                            if (v.isEmpty)
-                                                              return;
-                                                            Navigator.pop(
-                                                              tctx,
-                                                              v,
-                                                            );
-                                                          },
-                                                          child: const Text(
-                                                            'Add',
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  );
-                                                  if (res != null)
-                                                    dset(
-                                                      () => customType = res,
-                                                    );
-                                                },
-                                              ),
-                                              if (customType != null)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        left: 8.0,
-                                                      ),
-                                                  child: Text(
-                                                    '($customType)',
-                                                    style: const TextStyle(
-                                                      fontStyle:
-                                                          FontStyle.italic,
-                                                    ),
+                                                child: Text(
+                                                  '($customType)',
+                                                  style: const TextStyle(
+                                                    fontStyle: FontStyle.italic,
                                                   ),
                                                 ),
-                                            ],
+                                              ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: nameCtrl,
+                                          textCapitalization:
+                                              TextCapitalization.words,
+                                          autofillHints: const [
+                                            AutofillHints.organizationName,
+                                          ],
+                                          decoration: const InputDecoration(
+                                            labelText: 'Account',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: nameCtrl,
-                                            textCapitalization:
-                                                TextCapitalization.words,
-                                            autofillHints: const [
-                                              AutofillHints.organizationName,
-                                            ],
-                                            decoration: const InputDecoration(
-                                              labelText: 'Account',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: institutionCtrl,
+                                          textCapitalization:
+                                              TextCapitalization.words,
+                                          autofillHints: const [
+                                            AutofillHints.organizationName,
+                                          ],
+                                          decoration: const InputDecoration(
+                                            labelText: 'Institution',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: institutionCtrl,
-                                            textCapitalization:
-                                                TextCapitalization.words,
-                                            autofillHints: const [
-                                              AutofillHints.organizationName,
-                                            ],
-                                            decoration: const InputDecoration(
-                                              labelText: 'Institution',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: accNumCtrl,
+                                          autofillHints: const [
+                                            AutofillHints.username,
+                                          ],
+                                          decoration: const InputDecoration(
+                                            labelText: 'Account number',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: accNumCtrl,
-                                            autofillHints: const [
-                                              AutofillHints.username,
-                                            ],
-                                            decoration: const InputDecoration(
-                                              labelText: 'Account number',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: cardNumCtrl,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Card number',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: cardNumCtrl,
-                                            decoration: const InputDecoration(
-                                              labelText: 'Card number',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: balCtrl,
+                                          keyboardType:
+                                              const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                          decoration: const InputDecoration(
+                                            labelText: 'Initial balance',
                                           ),
-                                          const SizedBox(height: 8),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: balCtrl,
-                                            keyboardType:
-                                                const TextInputType.numberWithOptions(
-                                                  decimal: true,
-                                                ),
-                                            decoration: const InputDecoration(
-                                              labelText: 'Initial balance',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: availCtrl,
+                                          keyboardType:
+                                              const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                          decoration: const InputDecoration(
+                                            labelText: 'Available balance',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: availCtrl,
-                                            keyboardType:
-                                                const TextInputType.numberWithOptions(
-                                                  decimal: true,
-                                                ),
-                                            decoration: const InputDecoration(
-                                              labelText: 'Available balance',
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.pop(dctx),
-                                        child: const Text('Cancel'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () {
-                                          final name = nameCtrl.text.trim();
-                                          if (name.isEmpty) return;
-                                          final institution = institutionCtrl
-                                              .text
-                                              .trim();
-                                          final accNum =
-                                              accNumCtrl.text.trim().isEmpty
-                                              ? null
-                                              : accNumCtrl.text.trim();
-                                          final cardNum =
-                                              cardNumCtrl.text.trim().isEmpty
-                                              ? null
-                                              : cardNumCtrl.text.trim();
-                                          final bal =
-                                              double.tryParse(balCtrl.text) ??
-                                              0.0;
-                                          final avail = double.tryParse(
-                                            availCtrl.text,
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dctx),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () {
+                                        final name = nameCtrl.text.trim();
+                                        if (name.isEmpty) return;
+                                        final institution = institutionCtrl.text
+                                            .trim();
+                                        final accNum =
+                                            accNumCtrl.text.trim().isEmpty
+                                            ? null
+                                            : accNumCtrl.text.trim();
+                                        final cardNum =
+                                            cardNumCtrl.text.trim().isEmpty
+                                            ? null
+                                            : cardNumCtrl.text.trim();
+                                        final bal =
+                                            double.tryParse(balCtrl.text) ??
+                                            0.0;
+                                        final avail = double.tryParse(
+                                          availCtrl.text,
+                                        );
+                                        // Add custom type to database if provided
+                                        if (customType != null &&
+                                            customType!.isNotEmpty) {
+                                          DatabaseService.addCustomAccountType(
+                                            customType!,
                                           );
-                                          // Add custom type to database if provided
-                                          if (customType != null &&
-                                              customType!.isNotEmpty) {
-                                            DatabaseService.addCustomAccountType(
-                                              customType!,
-                                            );
-                                          }
-                                          final acc = Account(
-                                            name: name,
-                                            type: selectedType,
-                                            institution: institution.isEmpty
-                                                ? null
-                                                : institution,
-                                            accountNumber: accNum,
-                                            cardNumber: cardNum,
-                                            balance: bal,
-                                            availableBalance: avail,
-                                            customType: customType,
-                                          );
-                                          Navigator.pop(dctx, acc);
-                                        },
-                                        child: const Text('Add'),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            );
+                                        }
+                                        final acc = Account(
+                                          name: name,
+                                          type: selectedType,
+                                          institution: institution.isEmpty
+                                              ? null
+                                              : institution,
+                                          accountNumber: accNum,
+                                          cardNumber: cardNum,
+                                          balance: bal,
+                                          availableBalance: avail,
+                                          customType: customType,
+                                        );
+                                        Navigator.pop(dctx, acc);
+                                      },
+                                      child: const Text('Add'),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          );
 
-                            if (res != null) {
-                              await DatabaseService.addAccount(res);
-                              final updated = DatabaseService.getAllAccounts();
-                              setState2(() {});
-                              setState(() {
-                                accountList = updated;
-                                _fromAccountId = res.id;
-                              });
-                            }
-                          },
+                          if (res != null) {
+                            await DatabaseService.addAccount(res);
+                            unawaited(
+                              AnalyticsService.event('account_created'),
+                            );
+                            final updated = DatabaseService.getAllAccounts();
+                            setState2(() {});
+                            setState(() {
+                              accountList = updated;
+                              _fromAccountId = res.id;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  body: ListView.builder(
+                    itemCount: accountList.length,
+                    itemBuilder: (context, idx) {
+                      final a = accountList[idx];
+                      return ListTile(
+                        leading: a is Account
+                            ? AccountTypeIcon(
+                                type: a.type,
+                                displayName: a.typeDisplayName,
+                              )
+                            : const Icon(Icons.account_balance_wallet_outlined),
+                        title: Text(
+                          (a is Account) ? a.name : (a['name'] as String),
                         ),
-                      ],
-                    ),
-                    body: ListView.builder(
-                      itemCount: accountList.length,
-                      itemBuilder: (context, idx) {
-                        final a = accountList[idx];
-                        return ListTile(
-                          leading: a is Account
-                              ? AccountTypeIcon(
-                                  type: a.type,
-                                  displayName: a.typeDisplayName,
-                                )
-                              : const Icon(
-                                  Icons.account_balance_wallet_outlined,
-                                ),
-                          title: Text(
-                            (a is Account) ? a.name : (a['name'] as String),
-                          ),
-                          onTap: () => Navigator.pop(
-                            context,
-                            (a is Account) ? a.id : (a['id'] as String),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
+                        onTap: () => Navigator.pop(
+                          context,
+                          (a is Account) ? a.id : (a['id'] as String),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
-          );
-          if (selected != null) setState(() => _fromAccountId = selected);
-        },
+          ),
+        );
+        if (selected != null) setState(() => _fromAccountId = selected);
+      },
     );
   }
 
   Widget _buildToAccountSelector() {
     return ListTile(
-        leading: _accountIconForId(_toAccountId, Icons.call_received),
-        title: const Text('To'),
-        subtitle: Text(
-          _toAccountId == null
-              ? 'Select to'
-              : (() {
-                  try {
-                    final found = accountList.firstWhere(
-                      (a) => a is Account
-                          ? a.id == _toAccountId
-                          : (a['id'] == _toAccountId),
-                    );
-                    if (found is Account) return found.name;
-                    if (found is Map && found.containsKey('name'))
-                      return found['name'] as String;
-                  } catch (_) {}
-                  return 'Unknown';
-                }()),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: () async {
-          final selected = await showModalBottomSheet<String?>(
-            context: context,
-            isScrollControlled: true,
-            builder: (ctx) => FractionallySizedBox(
-              heightFactor: 0.85,
-              child: StatefulBuilder(
-                builder: (ctx2, setState2) {
-                  return Scaffold(
-                    appBar: AppBar(
-                      title: const Text('Select Account'),
-                      backgroundColor: Theme.of(ctx2).colorScheme.primary,
-                      foregroundColor: Colors.white,
-                      actions: [
-                        IconButton(
-                          icon: const Icon(Icons.add),
-                          onPressed: () async {
-                            final nameCtrl = TextEditingController();
-                            final institutionCtrl = TextEditingController();
-                            final accNumCtrl = TextEditingController();
-                            final cardNumCtrl = TextEditingController();
-                            AccountType selectedType = AccountType.cash;
-                            final balCtrl = TextEditingController(text: '0.0');
-                            final availCtrl = TextEditingController(
-                              text: '0.0',
-                            );
-                            String? customType;
-                            final res = await showDialog<Account?>(
-                              context: ctx2,
-                              builder: (dctx) => StatefulBuilder(
-                                builder: (dctx, dset) {
-                                  return AlertDialog(
-                                    title: const Center(
-                                      child: Text('Add Account'),
-                                    ),
-                                    content: SingleChildScrollView(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              const Text('Type:'),
-                                              const SizedBox(width: 12),
-                                              DropdownButton<AccountType>(
-                                                value: selectedType,
-                                                onChanged: (v) {
-                                                  if (v != null)
-                                                    dset(
-                                                      () => selectedType = v,
-                                                    );
-                                                },
-                                                items: AccountType.values
-                                                    .map(
-                                                      (t) => DropdownMenuItem(
-                                                        value: t,
-                                                        child: Row(
-                                                          children: [
-                                                            AccountTypeIcon(
-                                                              type: t,
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 8,
-                                                            ),
-                                                            Text(
-                                                              t == AccountType.bank
-                                                                  ? 'Checking'
-                                                                  : t == AccountType.investment
-                                                                  ? 'Savings'
-                                                                  : t.name,
-                                                            ),
-                                                          ],
+      leading: _accountIconForId(_toAccountId, Icons.call_received),
+      title: const Text('To'),
+      subtitle: Text(
+        _toAccountId == null
+            ? 'Select to'
+            : (() {
+                try {
+                  final found = accountList.firstWhere(
+                    (a) => a is Account
+                        ? a.id == _toAccountId
+                        : (a['id'] == _toAccountId),
+                  );
+                  if (found is Account) return found.name;
+                  if (found is Map && found.containsKey('name'))
+                    return found['name'] as String;
+                } catch (_) {}
+                return 'Unknown';
+              }()),
+      ),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () async {
+        final selected = await showModalBottomSheet<String?>(
+          context: context,
+          isScrollControlled: true,
+          builder: (ctx) => FractionallySizedBox(
+            heightFactor: 0.85,
+            child: StatefulBuilder(
+              builder: (ctx2, setState2) {
+                return Scaffold(
+                  appBar: AppBar(
+                    title: const Text('Select Account'),
+                    backgroundColor: Theme.of(ctx2).colorScheme.primary,
+                    foregroundColor: Colors.white,
+                    actions: [
+                      IconButton(
+                        icon: const Icon(Icons.add),
+                        onPressed: () async {
+                          final nameCtrl = TextEditingController();
+                          final institutionCtrl = TextEditingController();
+                          final accNumCtrl = TextEditingController();
+                          final cardNumCtrl = TextEditingController();
+                          AccountType selectedType = AccountType.cash;
+                          final balCtrl = TextEditingController(text: '0.0');
+                          final availCtrl = TextEditingController(text: '0.0');
+                          String? customType;
+                          final res = await showDialog<Account?>(
+                            context: ctx2,
+                            builder: (dctx) => StatefulBuilder(
+                              builder: (dctx, dset) {
+                                return AlertDialog(
+                                  title: const Center(
+                                    child: Text('Add Account'),
+                                  ),
+                                  content: SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            const Text('Type:'),
+                                            const SizedBox(width: 12),
+                                            DropdownButton<AccountType>(
+                                              value: selectedType,
+                                              onChanged: (v) {
+                                                if (v != null)
+                                                  dset(() => selectedType = v);
+                                              },
+                                              items: AccountType.values
+                                                  .map(
+                                                    (t) => DropdownMenuItem(
+                                                      value: t,
+                                                      child: Row(
+                                                        children: [
+                                                          AccountTypeIcon(
+                                                            type: t,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 8,
+                                                          ),
+                                                          Text(
+                                                            t ==
+                                                                    AccountType
+                                                                        .bank
+                                                                ? 'Checking'
+                                                                : t ==
+                                                                      AccountType
+                                                                          .investment
+                                                                ? 'Savings'
+                                                                : t.name,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  )
+                                                  .toList(),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(
+                                                Icons.add_circle_outline,
+                                              ),
+                                              tooltip: 'Add custom type',
+                                              onPressed: () async {
+                                                final textCtrl =
+                                                    TextEditingController();
+                                                final res = await showDialog<String?>(
+                                                  context: dctx,
+                                                  builder: (tctx) => AlertDialog(
+                                                    title: const Text(
+                                                      'Add account type',
+                                                    ),
+                                                    content: TextField(
+                                                      controller: textCtrl,
+                                                      textCapitalization:
+                                                          TextCapitalization
+                                                              .sentences,
+                                                      decoration:
+                                                          const InputDecoration(
+                                                            labelText:
+                                                                'Type name',
+                                                          ),
+                                                    ),
+                                                    actions: [
+                                                      TextButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(tctx),
+                                                        child: const Text(
+                                                          'Cancel',
                                                         ),
                                                       ),
-                                                    )
-                                                    .toList(),
-                                              ),
-                                              IconButton(
-                                                icon: const Icon(
-                                                  Icons.add_circle_outline,
+                                                      TextButton(
+                                                        onPressed: () {
+                                                          final v = textCtrl
+                                                              .text
+                                                              .trim();
+                                                          if (v.isEmpty) return;
+                                                          Navigator.pop(
+                                                            tctx,
+                                                            v,
+                                                          );
+                                                        },
+                                                        child: const Text(
+                                                          'Add',
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                );
+                                                if (res != null)
+                                                  dset(() => customType = res);
+                                              },
+                                            ),
+                                            if (customType != null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  left: 8.0,
                                                 ),
-                                                tooltip: 'Add custom type',
-                                                onPressed: () async {
-                                                  final textCtrl =
-                                                      TextEditingController();
-                                                  final res = await showDialog<String?>(
-                                                    context: dctx,
-                                                    builder: (tctx) => AlertDialog(
-                                                      title: const Text(
-                                                        'Add account type',
-                                                      ),
-                                                      content: TextField(
-                                                        controller: textCtrl,
-                                                        textCapitalization:
-                                                            TextCapitalization
-                                                                .sentences,
-                                                        decoration:
-                                                            const InputDecoration(
-                                                              labelText:
-                                                                  'Type name',
-                                                            ),
-                                                      ),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                tctx,
-                                                              ),
-                                                          child: const Text(
-                                                            'Cancel',
-                                                          ),
-                                                        ),
-                                                        TextButton(
-                                                          onPressed: () {
-                                                            final v = textCtrl
-                                                                .text
-                                                                .trim();
-                                                            if (v.isEmpty)
-                                                              return;
-                                                            Navigator.pop(
-                                                              tctx,
-                                                              v,
-                                                            );
-                                                          },
-                                                          child: const Text(
-                                                            'Add',
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  );
-                                                  if (res != null)
-                                                    dset(
-                                                      () => customType = res,
-                                                    );
-                                                },
-                                              ),
-                                              if (customType != null)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        left: 8.0,
-                                                      ),
-                                                  child: Text(
-                                                    '($customType)',
-                                                    style: const TextStyle(
-                                                      fontStyle:
-                                                          FontStyle.italic,
-                                                    ),
+                                                child: Text(
+                                                  '($customType)',
+                                                  style: const TextStyle(
+                                                    fontStyle: FontStyle.italic,
                                                   ),
                                                 ),
-                                            ],
+                                              ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: nameCtrl,
+                                          textCapitalization:
+                                              TextCapitalization.words,
+                                          autofillHints: const [
+                                            AutofillHints.organizationName,
+                                          ],
+                                          decoration: const InputDecoration(
+                                            labelText: 'Account',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: nameCtrl,
-                                            textCapitalization:
-                                                TextCapitalization.words,
-                                            autofillHints: const [
-                                              AutofillHints.organizationName,
-                                            ],
-                                            decoration: const InputDecoration(
-                                              labelText: 'Account',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: institutionCtrl,
+                                          textCapitalization:
+                                              TextCapitalization.words,
+                                          autofillHints: const [
+                                            AutofillHints.organizationName,
+                                          ],
+                                          decoration: const InputDecoration(
+                                            labelText: 'Institution',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: institutionCtrl,
-                                            textCapitalization:
-                                                TextCapitalization.words,
-                                            autofillHints: const [
-                                              AutofillHints.organizationName,
-                                            ],
-                                            decoration: const InputDecoration(
-                                              labelText: 'Institution',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: accNumCtrl,
+                                          autofillHints: const [
+                                            AutofillHints.username,
+                                          ],
+                                          decoration: const InputDecoration(
+                                            labelText: 'Account number',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: accNumCtrl,
-                                            autofillHints: const [
-                                              AutofillHints.username,
-                                            ],
-                                            decoration: const InputDecoration(
-                                              labelText: 'Account number',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: cardNumCtrl,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Card number',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: cardNumCtrl,
-                                            decoration: const InputDecoration(
-                                              labelText: 'Card number',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: balCtrl,
+                                          keyboardType:
+                                              const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                          decoration: const InputDecoration(
+                                            labelText: 'Initial balance',
                                           ),
-                                          const SizedBox(height: 8),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: balCtrl,
-                                            keyboardType:
-                                                const TextInputType.numberWithOptions(
-                                                  decimal: true,
-                                                ),
-                                            decoration: const InputDecoration(
-                                              labelText: 'Initial balance',
-                                            ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        TextField(
+                                          controller: availCtrl,
+                                          keyboardType:
+                                              const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                          decoration: const InputDecoration(
+                                            labelText: 'Available balance',
                                           ),
-                                          const SizedBox(height: 8),
-                                          TextField(
-                                            controller: availCtrl,
-                                            keyboardType:
-                                                const TextInputType.numberWithOptions(
-                                                  decimal: true,
-                                                ),
-                                            decoration: const InputDecoration(
-                                              labelText: 'Available balance',
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.pop(dctx),
-                                        child: const Text('Cancel'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () {
-                                          final name = nameCtrl.text.trim();
-                                          if (name.isEmpty) return;
-                                          final institution = institutionCtrl
-                                              .text
-                                              .trim();
-                                          final accNum =
-                                              accNumCtrl.text.trim().isEmpty
-                                              ? null
-                                              : accNumCtrl.text.trim();
-                                          final cardNum =
-                                              cardNumCtrl.text.trim().isEmpty
-                                              ? null
-                                              : cardNumCtrl.text.trim();
-                                          final bal =
-                                              double.tryParse(balCtrl.text) ??
-                                              0.0;
-                                          final avail = double.tryParse(
-                                            availCtrl.text,
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dctx),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () {
+                                        final name = nameCtrl.text.trim();
+                                        if (name.isEmpty) return;
+                                        final institution = institutionCtrl.text
+                                            .trim();
+                                        final accNum =
+                                            accNumCtrl.text.trim().isEmpty
+                                            ? null
+                                            : accNumCtrl.text.trim();
+                                        final cardNum =
+                                            cardNumCtrl.text.trim().isEmpty
+                                            ? null
+                                            : cardNumCtrl.text.trim();
+                                        final bal =
+                                            double.tryParse(balCtrl.text) ??
+                                            0.0;
+                                        final avail = double.tryParse(
+                                          availCtrl.text,
+                                        );
+                                        // Add custom type to database if provided
+                                        if (customType != null &&
+                                            customType!.isNotEmpty) {
+                                          DatabaseService.addCustomAccountType(
+                                            customType!,
                                           );
-                                          // Add custom type to database if provided
-                                          if (customType != null &&
-                                              customType!.isNotEmpty) {
-                                            DatabaseService.addCustomAccountType(
-                                              customType!,
-                                            );
-                                          }
-                                          final acc = Account(
-                                            name: name,
-                                            type: selectedType,
-                                            institution: institution.isEmpty
-                                                ? null
-                                                : institution,
-                                            accountNumber: accNum,
-                                            cardNumber: cardNum,
-                                            balance: bal,
-                                            availableBalance: avail,
-                                            customType: customType,
-                                          );
-                                          Navigator.pop(dctx, acc);
-                                        },
-                                        child: const Text('Add'),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            );
+                                        }
+                                        final acc = Account(
+                                          name: name,
+                                          type: selectedType,
+                                          institution: institution.isEmpty
+                                              ? null
+                                              : institution,
+                                          accountNumber: accNum,
+                                          cardNumber: cardNum,
+                                          balance: bal,
+                                          availableBalance: avail,
+                                          customType: customType,
+                                        );
+                                        Navigator.pop(dctx, acc);
+                                      },
+                                      child: const Text('Add'),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                          );
 
-                            if (res != null) {
-                              await DatabaseService.addAccount(res);
-                              final updated = DatabaseService.getAllAccounts();
-                              setState2(() {});
-                              setState(() {
-                                accountList = updated;
-                                _toAccountId = res.id;
-                              });
-                            }
-                          },
+                          if (res != null) {
+                            await DatabaseService.addAccount(res);
+                            unawaited(
+                              AnalyticsService.event('account_created'),
+                            );
+                            final updated = DatabaseService.getAllAccounts();
+                            setState2(() {});
+                            setState(() {
+                              accountList = updated;
+                              _toAccountId = res.id;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  body: ListView.builder(
+                    itemCount: accountList.length,
+                    itemBuilder: (context, idx) {
+                      final a = accountList[idx];
+                      return ListTile(
+                        leading: a is Account
+                            ? AccountTypeIcon(
+                                type: a.type,
+                                displayName: a.typeDisplayName,
+                              )
+                            : const Icon(Icons.account_balance_wallet_outlined),
+                        title: Text(
+                          (a is Account) ? a.name : (a['name'] as String),
                         ),
-                      ],
-                    ),
-                    body: ListView.builder(
-                      itemCount: accountList.length,
-                      itemBuilder: (context, idx) {
-                        final a = accountList[idx];
-                        return ListTile(
-                          leading: a is Account
-                              ? AccountTypeIcon(
-                                  type: a.type,
-                                  displayName: a.typeDisplayName,
-                                )
-                              : const Icon(
-                                  Icons.account_balance_wallet_outlined,
-                                ),
-                          title: Text(
-                            (a is Account) ? a.name : (a['name'] as String),
-                          ),
-                          onTap: () => Navigator.pop(
-                            context,
-                            (a is Account) ? a.id : (a['id'] as String),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
+                        onTap: () => Navigator.pop(
+                          context,
+                          (a is Account) ? a.id : (a['id'] as String),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
-          );
-          if (selected != null) setState(() => _toAccountId = selected);
-        },
+          ),
+        );
+        if (selected != null) setState(() => _toAccountId = selected);
+      },
     );
   }
 
@@ -3790,90 +3538,87 @@ Widget _buildNotesField() {
     );
 
     return ListTile(
-        leading: categoryForDisplay == null
-            ? const Icon(Icons.label)
-            : Container(
-                width: 14,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: categoryForDisplay.color,
-                  shape: BoxShape.circle,
-                ),
+      leading: categoryForDisplay == null
+          ? const Icon(Icons.label)
+          : Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                color: categoryForDisplay.color,
+                shape: BoxShape.circle,
               ),
-        title: const Text('Category'),
-        subtitle: Text(
-          _selectedCategoryId == null
-              ? 'Select'
-              : (categoryForDisplay?.name ?? 'Select'),
-        ),
-        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-        onTap: () async {
-         final selected = await Navigator.of(context).push<String>(
-  MaterialPageRoute(
-    builder: (_) => _CategorySelectorSheet(
-      categories: _visibleCategories,
-      initialSelectedId: _selectedCategoryId,
-      billType: _billType,
-    ),
-  ),
-);
-          if (selected != null) {
-            // refresh categories from storage in case new were added
-            final updated = DatabaseService.getAllCategories();
-            setState(() {
-              _categories = updated;
-              _selectedCategoryId = selected;
-            });
-          }
-        },
+            ),
+      title: const Text('Category'),
+      subtitle: Text(
+        _selectedCategoryId == null
+            ? 'Select'
+            : (categoryForDisplay?.name ?? 'Select'),
+      ),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () async {
+        final selected = await Navigator.of(context).push<String>(
+          MaterialPageRoute(
+            builder: (_) => _CategorySelectorSheet(
+              categories: _visibleCategories,
+              initialSelectedId: _selectedCategoryId,
+              billType: _billType,
+            ),
+          ),
+        );
+        if (selected != null) {
+          // refresh categories from storage in case new were added
+          final updated = DatabaseService.getAllCategories();
+          setState(() {
+            _categories = updated;
+            _selectedCategoryId = selected;
+          });
+        }
+      },
     );
   }
   // Reminder toggle intentionally removed. Reminder state remains on the
   // Bill model but is not editable from the Add/Edit screen.
 
   Widget _buildSaveButton() {
-  final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
-  return SizedBox(
-    width: double.infinity,
-    child: ElevatedButton(
-      onPressed: _isSaving ? null : _saveBill,
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size.fromHeight(52),
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        textStyle: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: _isSaving ? null : _saveBill,
+        style: ElevatedButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-      child: _isSaving
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: colorScheme.onPrimary,
+        child: _isSaving
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colorScheme.onPrimary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Text('Saving...'),
-              ],
-            )
-          : Text(
-              widget.existingBill != null && !widget.isDuplicate
-                  ? 'Save Changes'
-                  : 'Save Bill',
-            ),
-    ),
-  );
-}
+                  const SizedBox(width: 8),
+                  const Text('Saving...'),
+                ],
+              )
+            : Text(
+                widget.existingBill != null && !widget.isDuplicate
+                    ? 'Save Changes'
+                    : 'Save Bill',
+              ),
+      ),
+    );
+  }
 
   void _refreshBillReminders() {
     BillReminderService().refreshAllReminders().catchError((e) {
@@ -3883,162 +3628,164 @@ Widget _buildNotesField() {
 
   Future<void> _saveBill() {
     return AccountOperations.bind(_accountGeneration, () async {
-    if (_isSaving) return;
-    FocusScope.of(context).unfocus();
-    if (!_formKey.currentState!.validate()) return;
+      if (_isSaving) return;
+      FocusScope.of(context).unfocus();
+      if (!_formKey.currentState!.validate()) return;
 
-    final cleanedAmountText = _amountController.text.replaceAll(
-      RegExp(r'[^0-9.]'),
-      '',
-    );
-    final amount = double.tryParse(cleanedAmountText);
-
-    if (amount == null || amount <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please enter a valid amount'),
-          backgroundColor: Colors.blueGrey[400],
-        ),
+      final cleanedAmountText = _amountController.text.replaceAll(
+        RegExp(r'[^0-9.]'),
+        '',
       );
-      return;
-    }
+      final amount = double.tryParse(cleanedAmountText);
 
-    if ((_billType == BillType.expense || _billType == BillType.income) &&
-        _selectedCategoryId == null) {
-      if (mounted) {
+      if (amount == null || amount <= 0) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Please select a category'),
+            content: const Text('Please enter a valid amount'),
             backgroundColor: Colors.blueGrey[400],
           ),
         );
+        return;
       }
-      return;
-    }
 
-    setState(() => _isSaving = true);
+      if ((_billType == BillType.expense || _billType == BillType.income) &&
+          _selectedCategoryId == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Please select a category'),
+              backgroundColor: Colors.blueGrey[400],
+            ),
+          );
+        }
+        return;
+      }
 
-    final normalizedDueDate = DateTime(
-      _dueDate.year,
-      _dueDate.month,
-      _dueDate.day,
-    );
+      setState(() => _isSaving = true);
 
-    final normalizedRecurrence = _recurrence;
-
-    final normalizedRecurrenceEndDate = normalizedRecurrence == Recurrence.none
-        ? null
-        : (_recurrenceForever
-              ? null
-              : (_recurrenceEndDate == null
-                    ? null
-                    : DateTime(
-                        _recurrenceEndDate!.year,
-                        _recurrenceEndDate!.month,
-                        _recurrenceEndDate!.day,
-                      )));
-
-    final List<int>? normalizedRecurrenceWeekdays =
-        normalizedRecurrence == Recurrence.weekly
-        ? (((_recurrenceWeekdays == null || _recurrenceWeekdays!.isEmpty)
-                  ? <int>{normalizedDueDate.weekday}
-                  : <int>{..._recurrenceWeekdays!, normalizedDueDate.weekday})
-              .toList()
-            ..sort())
-        : null;
-
-    final List<int>? normalizedCustomDays =
-        normalizedRecurrence == Recurrence.monthly
-        ? _normalizeMonthlyCustomDays(
-            ((_customDays == null || _customDays!.isEmpty)
-                ? <int>{normalizedDueDate.day}
-                : <int>{..._customDays!}),
-          )
-        : null;
-
-    final notes = _notesController.text.trim();
-    final existingNotes = _initialNotes;
-
-    String? description;
-
-    if (_didUserEditNotes) {
-      description = notes.isEmpty ? null : notes;
-    } else if (existingNotes.isNotEmpty) {
-      description = existingNotes;
-    } else {
-      description = null;
-    }
-
-    final Bill bill;
-
-    if (widget.existingBill != null) {
-      bill = widget.existingBill!.copyWith(
-        amount: amount,
-        description: description,
-        dueDate: normalizedDueDate,
-        recurrence: normalizedRecurrence,
-        customDays: normalizedCustomDays,
-        recurrenceEndDate: normalizedRecurrenceEndDate,
-        recurrenceInterval: _recurrenceInterval,
-        recurrenceWeekdays: normalizedRecurrenceWeekdays,
-        categoryId: _selectedCategoryId,
-        type: _billType,
-        fromAccountId: _billType == BillType.transfer ? _fromAccountId : null,
-        toAccountId: _billType == BillType.transfer ? _toAccountId : null,
-        payeeId: _selectedPayeeId,
-        accountId: _selectedAccountId,
+      final normalizedDueDate = DateTime(
+        _dueDate.year,
+        _dueDate.month,
+        _dueDate.day,
       );
-    } else {
-      bill = Bill(
-        amount: amount,
-        description: description,
-        dueDate: normalizedDueDate,
-        recurrence: normalizedRecurrence,
-        customDays: normalizedCustomDays,
-        recurrenceEndDate: normalizedRecurrenceEndDate,
-        recurrenceInterval: _recurrenceInterval,
-        recurrenceWeekdays: normalizedRecurrenceWeekdays,
-        categoryId: _selectedCategoryId,
-        type: _billType,
-        fromAccountId: _billType == BillType.transfer ? _fromAccountId : null,
-        toAccountId: _billType == BillType.transfer ? _toAccountId : null,
-        payeeId: _selectedPayeeId,
-        accountId: _selectedAccountId,
-        isPaid: false,
-      );
-    }
 
-    try {
-      if (widget.existingBill != null && !widget.isDuplicate) {
-        await DatabaseService.updateBill(bill);
+      final normalizedRecurrence = _recurrence;
+
+      final normalizedRecurrenceEndDate =
+          normalizedRecurrence == Recurrence.none
+          ? null
+          : (_recurrenceForever
+                ? null
+                : (_recurrenceEndDate == null
+                      ? null
+                      : DateTime(
+                          _recurrenceEndDate!.year,
+                          _recurrenceEndDate!.month,
+                          _recurrenceEndDate!.day,
+                        )));
+
+      final List<int>? normalizedRecurrenceWeekdays =
+          normalizedRecurrence == Recurrence.weekly
+          ? (((_recurrenceWeekdays == null || _recurrenceWeekdays!.isEmpty)
+                    ? <int>{normalizedDueDate.weekday}
+                    : <int>{..._recurrenceWeekdays!, normalizedDueDate.weekday})
+                .toList()
+              ..sort())
+          : null;
+
+      final List<int>? normalizedCustomDays =
+          normalizedRecurrence == Recurrence.monthly
+          ? _normalizeMonthlyCustomDays(
+              ((_customDays == null || _customDays!.isEmpty)
+                  ? <int>{normalizedDueDate.day}
+                  : <int>{..._customDays!}),
+            )
+          : null;
+
+      final notes = _notesController.text.trim();
+      final existingNotes = _initialNotes;
+
+      String? description;
+
+      if (_didUserEditNotes) {
+        description = notes.isEmpty ? null : notes;
+      } else if (existingNotes.isNotEmpty) {
+        description = existingNotes;
       } else {
-        await DatabaseService.addBill(bill);
+        description = null;
+      }
+
+      final Bill bill;
+
+      if (widget.existingBill != null) {
+        bill = widget.existingBill!.copyWith(
+          amount: amount,
+          description: description,
+          dueDate: normalizedDueDate,
+          recurrence: normalizedRecurrence,
+          customDays: normalizedCustomDays,
+          recurrenceEndDate: normalizedRecurrenceEndDate,
+          recurrenceInterval: _recurrenceInterval,
+          recurrenceWeekdays: normalizedRecurrenceWeekdays,
+          categoryId: _selectedCategoryId,
+          type: _billType,
+          fromAccountId: _billType == BillType.transfer ? _fromAccountId : null,
+          toAccountId: _billType == BillType.transfer ? _toAccountId : null,
+          payeeId: _selectedPayeeId,
+          accountId: _selectedAccountId,
+        );
+      } else {
+        bill = Bill(
+          amount: amount,
+          description: description,
+          dueDate: normalizedDueDate,
+          recurrence: normalizedRecurrence,
+          customDays: normalizedCustomDays,
+          recurrenceEndDate: normalizedRecurrenceEndDate,
+          recurrenceInterval: _recurrenceInterval,
+          recurrenceWeekdays: normalizedRecurrenceWeekdays,
+          categoryId: _selectedCategoryId,
+          type: _billType,
+          fromAccountId: _billType == BillType.transfer ? _fromAccountId : null,
+          toAccountId: _billType == BillType.transfer ? _toAccountId : null,
+          payeeId: _selectedPayeeId,
+          accountId: _selectedAccountId,
+          isPaid: false,
+        );
       }
 
       try {
-        DatabaseService.billsVersion.value++;
-      } catch (_) {}
+        if (widget.existingBill != null && !widget.isDuplicate) {
+          await DatabaseService.updateBill(bill);
+        } else {
+          await DatabaseService.addBill(bill);
+          unawaited(AnalyticsService.event('bill_added'));
+        }
 
-      _refreshBillReminders();
+        try {
+          DatabaseService.billsVersion.value++;
+        } catch (_) {}
 
-      if (mounted) {
-        Navigator.pop(context, widget.isDuplicate ? bill.id : true);
+        _refreshBillReminders();
+
+        if (mounted) {
+          Navigator.pop(context, widget.isDuplicate ? bill.id : true);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error saving bill: $e'),
+              backgroundColor: Colors.blueGrey[400],
+            ),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isSaving = false);
+        }
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error saving bill: $e'),
-            backgroundColor: Colors.blueGrey[400],
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-      });
+    });
   }
 
   @override
@@ -4085,8 +3832,7 @@ class _RecurrencePage extends StatefulWidget {
   });
 
   @override
-  State<_RecurrencePage> createState() =>
-      _RecurrencePageState();
+  State<_RecurrencePage> createState() => _RecurrencePageState();
 }
 
 class _RecurrencePageState extends State<_RecurrencePage> {
@@ -4109,16 +3855,11 @@ class _RecurrencePageState extends State<_RecurrencePage> {
     _forever = widget.forever;
     _endDate = widget.endDate;
 
-    _interval =
-        widget.interval <= 0 ? 1 : widget.interval;
+    _interval = widget.interval <= 0 ? 1 : widget.interval;
 
-    _weekdays = {
-      ...?widget.weekdays,
-    };
+    _weekdays = {...?widget.weekdays};
 
-    _customDays = {
-      ...?widget.customDays,
-    };
+    _customDays = {...?widget.customDays};
   }
 
   void _cancel() {
@@ -4147,42 +3888,36 @@ class _RecurrencePageState extends State<_RecurrencePage> {
       _ => 'period',
     };
 
-    return _interval == 1
-        ? singular
-        : '${singular}s';
+    return _interval == 1 ? singular : '${singular}s';
   }
 
   Future<void> _chooseEndDate() {
     return AccountOperations.bind(_accountGeneration, () async {
-    final now = DateTime.now();
+      final now = DateTime.now();
 
-    final initialDate =
-        _endDate != null && _endDate!.isAfter(now)
-            ? _endDate!
-            : now.add(const Duration(days: 30));
+      final initialDate = _endDate != null && _endDate!.isAfter(now)
+          ? _endDate!
+          : now.add(const Duration(days: 30));
 
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: now,
-      lastDate: now.add(
-        const Duration(days: 3650),
-      ),
-    );
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: initialDate,
+        firstDate: now,
+        lastDate: now.add(const Duration(days: 3650)),
+      );
 
-    if (!mounted || picked == null) return;
+      if (!mounted || picked == null) return;
 
-    setState(() {
-      _endDate = picked;
-      _forever = false;
-    });
+      setState(() {
+        _endDate = picked;
+        _forever = false;
       });
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       backgroundColor: colorScheme.surface,
@@ -4190,9 +3925,7 @@ class _RecurrencePageState extends State<_RecurrencePage> {
         leading: IconButton(
           tooltip: 'Cancel',
           onPressed: _cancel,
-          icon: const Icon(
-            Icons.close_rounded,
-          ),
+          icon: const Icon(Icons.close_rounded),
         ),
         title: const Text('Recurrence'),
         centerTitle: true,
@@ -4200,93 +3933,60 @@ class _RecurrencePageState extends State<_RecurrencePage> {
       body: SafeArea(
         top: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            24,
-            20,
-            32,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           children: [
             Text(
               'Choose how often this bill repeats.',
               style: TextStyle(
                 fontSize: 15,
-                color:
-                    colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
 
             const SizedBox(height: 28),
 
-            _sectionLabel(
-              context,
-              'REPEATS',
-            ),
+            _sectionLabel(context, 'REPEATS'),
 
             const SizedBox(height: 8),
 
-            _buildRepeatCard(
-              context,
-            ),
+            _buildRepeatCard(context),
 
             if (_recurrence != Recurrence.none) ...[
               const SizedBox(height: 24),
 
-              _sectionLabel(
-                context,
-                'EVERY',
-              ),
+              _sectionLabel(context, 'EVERY'),
 
               const SizedBox(height: 8),
 
-              _buildIntervalCard(
-                context,
-              ),
+              _buildIntervalCard(context),
 
-              if (_recurrence ==
-                  Recurrence.weekly) ...[
+              if (_recurrence == Recurrence.weekly) ...[
                 const SizedBox(height: 24),
 
-                _sectionLabel(
-                  context,
-                  'ON THESE DAYS',
-                ),
+                _sectionLabel(context, 'ON THESE DAYS'),
 
                 const SizedBox(height: 8),
 
-                _buildWeekdayCard(
-                  context,
-                ),
+                _buildWeekdayCard(context),
               ],
 
-              if (_recurrence ==
-                  Recurrence.monthly) ...[
+              if (_recurrence == Recurrence.monthly) ...[
                 const SizedBox(height: 24),
 
-                _sectionLabel(
-                  context,
-                  'ON THESE DATES',
-                ),
+                _sectionLabel(context, 'ON THESE DATES'),
 
                 const SizedBox(height: 8),
 
-                _buildMonthlyCard(
-                  context,
-                ),
+                _buildMonthlyCard(context),
               ],
 
               const SizedBox(height: 24),
 
-              _sectionLabel(
-                context,
-                'ENDS',
-              ),
+              _sectionLabel(context, 'ENDS'),
 
               const SizedBox(height: 8),
 
-              _buildEndCard(
-                context,
-              ),
+              _buildEndCard(context),
             ],
 
             const SizedBox(height: 36),
@@ -4296,22 +3996,13 @@ class _RecurrencePageState extends State<_RecurrencePage> {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _cancel,
-                    style:
-                        OutlinedButton.styleFrom(
-                      minimumSize:
-                          const Size.fromHeight(
-                        52,
-                      ),
-                      shape:
-                          RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(
-                          12,
-                        ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child:
-                        const Text('Cancel'),
+                    child: const Text('Cancel'),
                   ),
                 ),
 
@@ -4320,26 +4011,15 @@ class _RecurrencePageState extends State<_RecurrencePage> {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _save,
-                    style:
-                        ElevatedButton.styleFrom(
-                      minimumSize:
-                          const Size.fromHeight(
-                        52,
-                      ),
-                      backgroundColor:
-                          colorScheme.primary,
-                      foregroundColor:
-                          colorScheme.onPrimary,
-                      shape:
-                          RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(
-                          12,
-                        ),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child:
-                        const Text('Save'),
+                    child: const Text('Save'),
                   ),
                 ),
               ],
@@ -4350,12 +4030,8 @@ class _RecurrencePageState extends State<_RecurrencePage> {
     );
   }
 
-  Widget _sectionLabel(
-    BuildContext context,
-    String text,
-  ) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+  Widget _sectionLabel(BuildContext context, String text) {
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Text(
       text,
@@ -4363,24 +4039,16 @@ class _RecurrencePageState extends State<_RecurrencePage> {
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.8,
-        color:
-            colorScheme.onSurfaceVariant,
+        color: colorScheme.onSurfaceVariant,
       ),
     );
   }
 
-  Widget _buildRepeatCard(
-    BuildContext context,
-  ) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+  Widget _buildRepeatCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
 
     final options = <Map<String, dynamic>>[
-      {
-        'value': Recurrence.none,
-        'label': 'None',
-        'icon': Icons.block_rounded,
-      },
+      {'value': Recurrence.none, 'label': 'None', 'icon': Icons.block_rounded},
       {
         'value': Recurrence.daily,
         'label': 'Daily',
@@ -4389,14 +4057,12 @@ class _RecurrencePageState extends State<_RecurrencePage> {
       {
         'value': Recurrence.weekly,
         'label': 'Weekly',
-        'icon':
-            Icons.view_week_outlined,
+        'icon': Icons.view_week_outlined,
       },
       {
         'value': Recurrence.monthly,
         'label': 'Monthly',
-        'icon':
-            Icons.calendar_month_outlined,
+        'icon': Icons.calendar_month_outlined,
       },
       {
         'value': Recurrence.yearly,
@@ -4407,105 +4073,74 @@ class _RecurrencePageState extends State<_RecurrencePage> {
 
     return Container(
       decoration: BoxDecoration(
-        color:
-            colorScheme.surfaceContainerLow,
-        borderRadius:
-            BorderRadius.circular(14),
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: colorScheme.outlineVariant
-              .withValues(alpha: 0.45),
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       child: Column(
-        children:
-            List.generate(options.length, (index) {
+        children: List.generate(options.length, (index) {
           final option = options[index];
 
-          final value =
-              option['value'] as Recurrence;
+          final value = option['value'] as Recurrence;
 
-          final selected =
-              _recurrence == value;
+          final selected = _recurrence == value;
 
           return Column(
             children: [
               InkWell(
-                borderRadius:
-                    BorderRadius.circular(
-                  14,
-                ),
+                borderRadius: BorderRadius.circular(14),
                 onTap: () {
                   setState(() {
                     _recurrence = value;
                   });
                 },
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(
+                  padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 15,
                   ),
                   child: Row(
                     children: [
                       Icon(
-                        option['icon']
-                            as IconData,
+                        option['icon'] as IconData,
                         color: selected
-                            ? colorScheme
-                                .primary
-                            : colorScheme
-                                .onSurfaceVariant,
+                            ? colorScheme.primary
+                            : colorScheme.onSurfaceVariant,
                       ),
 
-                      const SizedBox(
-                        width: 14,
-                      ),
+                      const SizedBox(width: 14),
 
                       Expanded(
                         child: Text(
-                          option['label']
-                              as String,
+                          option['label'] as String,
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight:
-                                selected
-                                    ? FontWeight
-                                        .w600
-                                    : FontWeight
-                                        .w500,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
                           ),
                         ),
                       ),
 
                       if (selected)
                         Icon(
-                          Icons
-                              .check_circle_rounded,
-                          color: colorScheme
-                              .primary,
+                          Icons.check_circle_rounded,
+                          color: colorScheme.primary,
                         )
                       else
-                        Icon(
-                          Icons
-                              .circle_outlined,
-                          color: colorScheme
-                              .outline,
-                        ),
+                        Icon(Icons.circle_outlined, color: colorScheme.outline),
                     ],
                   ),
                 ),
               ),
 
-              if (index !=
-                  options.length - 1)
+              if (index != options.length - 1)
                 Divider(
                   height: 1,
                   indent: 54,
-                  color: colorScheme
-                      .outlineVariant
-                      .withValues(
-                    alpha: 0.4,
-                  ),
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.4),
                 ),
             ],
           );
@@ -4514,35 +4149,23 @@ class _RecurrencePageState extends State<_RecurrencePage> {
     );
   }
 
-  Widget _buildIntervalCard(
-    BuildContext context,
-  ) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+  Widget _buildIntervalCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 12,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color:
-            colorScheme.surfaceContainerLow,
-        borderRadius:
-            BorderRadius.circular(14),
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: colorScheme.outlineVariant
-              .withValues(alpha: 0.45),
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       child: Row(
         children: [
           const Text(
             'Every',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-            ),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
           ),
 
           const Spacer(),
@@ -4556,41 +4179,21 @@ class _RecurrencePageState extends State<_RecurrencePage> {
                     });
                   }
                 : null,
-            icon: const Icon(
-              Icons
-                  .remove_circle_outline_rounded,
-            ),
+            icon: const Icon(Icons.remove_circle_outline_rounded),
           ),
 
           Container(
-            constraints:
-                const BoxConstraints(
-              minWidth: 44,
-            ),
-            padding:
-                const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 8,
-            ),
+            constraints: const BoxConstraints(minWidth: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: colorScheme.surface,
-              borderRadius:
-                  BorderRadius.circular(
-                10,
-              ),
-              border: Border.all(
-                color: colorScheme
-                    .outlineVariant,
-              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: colorScheme.outlineVariant),
             ),
             child: Text(
               '$_interval',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight:
-                    FontWeight.w600,
-              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
 
@@ -4601,10 +4204,7 @@ class _RecurrencePageState extends State<_RecurrencePage> {
                 _interval++;
               });
             },
-            icon: const Icon(
-              Icons
-                  .add_circle_outline_rounded,
-            ),
+            icon: const Icon(Icons.add_circle_outline_rounded),
           ),
 
           SizedBox(
@@ -4613,8 +4213,7 @@ class _RecurrencePageState extends State<_RecurrencePage> {
               _unitName(),
               style: TextStyle(
                 fontSize: 15,
-                color: colorScheme
-                    .onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -4623,46 +4222,30 @@ class _RecurrencePageState extends State<_RecurrencePage> {
     );
   }
 
-  Widget _buildWeekdayCard(
-    BuildContext context,
-  ) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+  Widget _buildWeekdayCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
 
-    const names = [
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-      'Sat',
-      'Sun',
-    ];
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color:
-            colorScheme.surfaceContainerLow,
-        borderRadius:
-            BorderRadius.circular(14),
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: colorScheme.outlineVariant
-              .withValues(alpha: 0.45),
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
-        children:
-            List.generate(7, (index) {
+        children: List.generate(7, (index) {
           final day = index + 1;
 
           return ChoiceChip(
             label: Text(names[index]),
-            selected:
-                _weekdays.contains(day),
+            selected: _weekdays.contains(day),
             onSelected: (selected) {
               setState(() {
                 if (selected) {
@@ -4678,11 +4261,8 @@ class _RecurrencePageState extends State<_RecurrencePage> {
     );
   }
 
-  Widget _buildMonthlyCard(
-    BuildContext context,
-  ) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+  Widget _buildMonthlyCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
 
     String summary;
 
@@ -4691,75 +4271,56 @@ class _RecurrencePageState extends State<_RecurrencePage> {
     } else if (_customDays.contains(99)) {
       summary = 'Last day of the month';
     } else {
-      final days =
-          _customDays.toList()..sort();
+      final days = _customDays.toList()..sort();
 
       summary = days.join(', ');
     }
 
     return Container(
       decoration: BoxDecoration(
-        color:
-            colorScheme.surfaceContainerLow,
-        borderRadius:
-            BorderRadius.circular(14),
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: colorScheme.outlineVariant
-              .withValues(alpha: 0.45),
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       child: Column(
         children: [
           InkWell(
-            borderRadius:
-                BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(14),
             onTap: () {
               setState(() {
-                _showMonthlyDays =
-                    !_showMonthlyDays;
+                _showMonthlyDays = !_showMonthlyDays;
               });
             },
             child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 16,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Row(
                 children: [
                   Icon(
-                    Icons
-                        .calendar_today_outlined,
-                    color: colorScheme
-                        .onSurfaceVariant,
+                    Icons.calendar_today_outlined,
+                    color: colorScheme.onSurfaceVariant,
                   ),
 
                   const SizedBox(width: 14),
 
                   Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment
-                              .start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
                           'Monthly dates',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight:
-                                FontWeight
-                                    .w600,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(
-                          height: 3,
-                        ),
+                        const SizedBox(height: 3),
                         Text(
                           summary,
                           style: TextStyle(
                             fontSize: 13,
-                            color: colorScheme
-                                .onSurfaceVariant,
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -4768,10 +4329,8 @@ class _RecurrencePageState extends State<_RecurrencePage> {
 
                   Icon(
                     _showMonthlyDays
-                        ? Icons
-                            .expand_less_rounded
-                        : Icons
-                            .expand_more_rounded,
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
                   ),
                 ],
               ),
@@ -4781,67 +4340,45 @@ class _RecurrencePageState extends State<_RecurrencePage> {
           if (_showMonthlyDays) ...[
             Divider(
               height: 1,
-              color: colorScheme
-                  .outlineVariant
-                  .withValues(alpha: 0.4),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.4),
             ),
 
             Padding(
-              padding:
-                  const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(14),
               child: Wrap(
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  ...List.generate(
-                    31,
-                    (index) {
-                      final day =
-                          index + 1;
+                  ...List.generate(31, (index) {
+                    final day = index + 1;
 
-                      return FilterChip(
-                        label: Text(
-                          '$day',
-                        ),
-                        selected:
-                            _customDays
-                                .contains(day),
-                        onSelected:
-                            (selected) {
-                          setState(() {
-                            if (selected) {
-                              _customDays
-                                  .remove(99);
-                              _customDays
-                                  .add(day);
-                            } else {
-                              _customDays
-                                  .remove(day);
-                            }
-                          });
-                        },
-                      );
-                    },
-                  ),
+                    return FilterChip(
+                      label: Text('$day'),
+                      selected: _customDays.contains(day),
+                      onSelected: (selected) {
+                        setState(() {
+                          if (selected) {
+                            _customDays.remove(99);
+                            _customDays.add(day);
+                          } else {
+                            _customDays.remove(day);
+                          }
+                        });
+                      },
+                    );
+                  }),
 
                   FilterChip(
-                    label:
-                        const Text(
-                      'Last day',
-                    ),
-                    selected:
-                        _customDays
-                            .contains(99),
-                    onSelected:
-                        (selected) {
+                    label: const Text('Last day'),
+                    selected: _customDays.contains(99),
+                    onSelected: (selected) {
                       setState(() {
                         if (selected) {
                           _customDays
                             ..clear()
                             ..add(99);
                         } else {
-                          _customDays
-                              .remove(99);
+                          _customDays.remove(99);
                         }
                       });
                     },
@@ -4855,30 +4392,21 @@ class _RecurrencePageState extends State<_RecurrencePage> {
     );
   }
 
-  Widget _buildEndCard(
-    BuildContext context,
-  ) {
-    final colorScheme =
-        Theme.of(context).colorScheme;
+  Widget _buildEndCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
       decoration: BoxDecoration(
-        color:
-            colorScheme.surfaceContainerLow,
-        borderRadius:
-            BorderRadius.circular(14),
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: colorScheme.outlineVariant
-              .withValues(alpha: 0.45),
+          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       child: Column(
         children: [
           InkWell(
-            borderRadius:
-                const BorderRadius.vertical(
-              top: Radius.circular(14),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
             onTap: () {
               setState(() {
                 _forever = true;
@@ -4886,17 +4414,10 @@ class _RecurrencePageState extends State<_RecurrencePage> {
               });
             },
             child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 16,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons
-                        .all_inclusive_rounded,
-                  ),
+                  const Icon(Icons.all_inclusive_rounded),
 
                   const SizedBox(width: 14),
 
@@ -4905,21 +4426,16 @@ class _RecurrencePageState extends State<_RecurrencePage> {
                       'Forever',
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight:
-                            FontWeight.w500,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
 
                   Icon(
                     _forever
-                        ? Icons
-                            .check_circle_rounded
-                        : Icons
-                            .circle_outlined,
-                    color: _forever
-                        ? colorScheme.primary
-                        : colorScheme.outline,
+                        ? Icons.check_circle_rounded
+                        : Icons.circle_outlined,
+                    color: _forever ? colorScheme.primary : colorScheme.outline,
                   ),
                 ],
               ),
@@ -4929,19 +4445,15 @@ class _RecurrencePageState extends State<_RecurrencePage> {
           Divider(
             height: 1,
             indent: 54,
-            color: colorScheme
-                .outlineVariant
-                .withValues(alpha: 0.4),
+            color: colorScheme.outlineVariant.withValues(alpha: 0.4),
           ),
 
           InkWell(
-            borderRadius:
-                const BorderRadius.vertical(
+            borderRadius: const BorderRadius.vertical(
               bottom: Radius.circular(14),
             ),
             onTap: () async {
-              if (_forever ||
-                  _endDate == null) {
+              if (_forever || _endDate == null) {
                 await _chooseEndDate();
               } else {
                 setState(() {
@@ -4950,50 +4462,32 @@ class _RecurrencePageState extends State<_RecurrencePage> {
               }
             },
             child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 16,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.event_outlined,
-                  ),
+                  const Icon(Icons.event_outlined),
 
                   const SizedBox(width: 14),
 
                   Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment
-                              .start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
                           'On date',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight:
-                                FontWeight
-                                    .w500,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
 
-                        if (!_forever &&
-                            _endDate !=
-                                null) ...[
-                          const SizedBox(
-                            height: 3,
-                          ),
+                        if (!_forever && _endDate != null) ...[
+                          const SizedBox(height: 3),
                           Text(
-                            DateFormat.yMMMd()
-                                .format(
-                              _endDate!,
-                            ),
+                            DateFormat.yMMMd().format(_endDate!),
                             style: TextStyle(
                               fontSize: 13,
-                              color: colorScheme
-                                  .onSurfaceVariant,
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -5003,23 +4497,15 @@ class _RecurrencePageState extends State<_RecurrencePage> {
 
                   if (!_forever)
                     IconButton(
-                      tooltip:
-                          'Change end date',
-                      onPressed:
-                          _chooseEndDate,
+                      tooltip: 'Change end date',
+                      onPressed: _chooseEndDate,
                       icon: Icon(
-                        Icons
-                            .calendar_month_outlined,
-                        color: colorScheme
-                            .primary,
+                        Icons.calendar_month_outlined,
+                        color: colorScheme.primary,
                       ),
                     )
                   else
-                    Icon(
-                      Icons.circle_outlined,
-                      color: colorScheme
-                          .outline,
-                    ),
+                    Icon(Icons.circle_outlined, color: colorScheme.outline),
                 ],
               ),
             ),

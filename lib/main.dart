@@ -16,6 +16,7 @@ import 'amplifyconfiguration.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'services/analytics_controller.dart';
 import 'services/database_service.dart';
 import 'services/account_session_service.dart';
 import 'services/account_operations.dart';
@@ -123,6 +124,9 @@ Future<void> _openStartupAccount() async {
     debugPrint('✅ Firebase initialized');
     // Initialize Firebase message handlers right after Firebase is set up
     await NotificationHandlerService.initializeMessageHandlers();
+
+    // Analytics must not interrupt notification initialization.
+    unawaited(AnalyticsController.initialize());
     debugPrint('✅ Notification handlers initialized');
   });
 

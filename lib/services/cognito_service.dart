@@ -6,6 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
 import 'user_auth_service.dart';
 import 'account_session_service.dart';
+import 'analytics_controller.dart';
+import 'analytics_service.dart';
+import 'secure_authorization_service.dart';
+import 'account_operations.dart';
+import 'dart:async';
 import 'push_token_service.dart';
 import 'dart:convert';
 import 'dart:math';
@@ -72,18 +77,50 @@ class CognitoService {
     required String password,
   }) async {
     await AccountSessionService.beginAuthChange();
-    try {
-      final result = await Amplify.Auth.signIn(
-        username: email,
-        password: password,
-      );
 
-      return result;
+    late final SignInResult result;
+
+    try {
+      result = await Amplify.Auth.signIn(username: email, password: password);
     } on AuthException catch (e) {
       safePrint('Error signing in: ${e.message}');
       rethrow;
     } finally {
       await AccountSessionService.finishAuthChange();
+    }
+
+    if (result.isSignedIn) {
+      unawaited(_trackSuccessfulLogin());
+    }
+
+    return result;
+  }
+
+  static Future<void> _trackSuccessfulLogin() async {
+    try {
+      final authorization = SecureAuthorizationService.instance;
+      final account = authorization.userId;
+      final generation = AccountOperations.generation;
+
+      if (account == null ||
+          !authorization.hasValidLease ||
+          authorization.canUseTestingTools) {
+        return;
+      }
+
+      await AnalyticsController.refresh();
+
+      if (AccountOperations.generation != generation ||
+          authorization.userId != account ||
+          !authorization.hasValidLease ||
+          authorization.canUseTestingTools ||
+          !AnalyticsService.enabled) {
+        return;
+      }
+
+      await AnalyticsService.login();
+    } catch (_) {
+      debugPrint('Login analytics unavailable');
     }
   }
 
@@ -99,9 +136,13 @@ class CognitoService {
   }
 
   static String _generateNonce([int length = 32]) {
-    const charset = '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
+    const charset =
+        '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
     final rnd = Random.secure();
-    return List.generate(length, (_) => charset[rnd.nextInt(charset.length)]).join();
+    return List.generate(
+      length,
+      (_) => charset[rnd.nextInt(charset.length)],
+    ).join();
   }
 
   static String _sha256ofString(String input) {
@@ -109,6 +150,7 @@ class CognitoService {
     final digest = sha256.convert(bytes);
     return digest.toString();
   }
+
   /// Check if user is currently signed in
   static Future<bool> isSignedIn() async {
     try {
@@ -145,7 +187,7 @@ class CognitoService {
   static Future<void> _syncUserToLocal() async {
     try {
       final attributes = await getCurrentUserAttributes();
-      
+
       await UserAuthService.saveUserInfo(
         userId: attributes['userId'] ?? '',
         email: attributes['email'] ?? '',
@@ -202,7 +244,9 @@ class CognitoService {
 
   /// Update user attributes such as `email` and `name`.
   /// Pass a map of attributeName -> value. Supported keys: 'email', 'name', 'preferred_username'.
-  static Future<void> updateUserAttributes(Map<String, String> attributes) async {
+  static Future<void> updateUserAttributes(
+    Map<String, String> attributes,
+  ) async {
     try {
       for (final entry in attributes.entries) {
         final key = entry.key;
@@ -222,7 +266,10 @@ class CognitoService {
         }
 
         // Amplify Flutter expects the attribute key and value separately.
-        await Amplify.Auth.updateUserAttribute(userAttributeKey: attrKey, value: value);
+        await Amplify.Auth.updateUserAttribute(
+          userAttributeKey: attrKey,
+          value: value,
+        );
       }
     } on AuthException catch (e) {
       safePrint('Error updating user attributes: ${e.message}');
@@ -231,7 +278,10 @@ class CognitoService {
   }
 
   /// Confirm the verification code for an attribute that was updated (e.g. email).
-  static Future<void> confirmAttributeVerification(String attributeName, String confirmationCode) async {
+  static Future<void> confirmAttributeVerification(
+    String attributeName,
+    String confirmationCode,
+  ) async {
     try {
       AuthUserAttributeKey key;
       if (attributeName == 'email') {
@@ -243,7 +293,10 @@ class CognitoService {
       }
 
       // Use dynamic dispatch to avoid SDK static signature mismatches across versions.
-      await (Amplify.Auth as dynamic).confirmUpdateUserAttribute(userAttributeKey: key, confirmationCode: confirmationCode);
+      await (Amplify.Auth as dynamic).confirmUpdateUserAttribute(
+        userAttributeKey: key,
+        confirmationCode: confirmationCode,
+      );
     } on AuthException catch (e) {
       safePrint('Error confirming attribute verification: ${e.message}');
       rethrow;
@@ -263,22 +316,29 @@ class CognitoService {
   /// Get user-friendly error message
   static String getErrorMessage(AuthException exception) {
     final message = exception.message.toLowerCase();
-    
-    if (message.contains('user not found') || message.contains('user does not exist')) {
+
+    if (message.contains('user not found') ||
+        message.contains('user does not exist')) {
       return 'No account found with this email.';
-    } else if (message.contains('incorrect') || message.contains('not authorized')) {
+    } else if (message.contains('incorrect') ||
+        message.contains('not authorized')) {
       return 'Incorrect email or password.';
-    } else if (message.contains('not confirmed') || message.contains('confirmation')) {
+    } else if (message.contains('not confirmed') ||
+        message.contains('confirmation')) {
       return 'Please verify your email first.';
-    } else if (message.contains('code mismatch') || message.contains('invalid code')) {
+    } else if (message.contains('code mismatch') ||
+        message.contains('invalid code')) {
       return 'Invalid verification code.';
     } else if (message.contains('expired')) {
       return 'Verification code has expired.';
-    } else if (message.contains('password') && (message.contains('invalid') || message.contains('requirement'))) {
+    } else if (message.contains('password') &&
+        (message.contains('invalid') || message.contains('requirement'))) {
       return 'Password does not meet requirements (min 8 characters).';
-    } else if (message.contains('already exists') || message.contains('username exists')) {
+    } else if (message.contains('already exists') ||
+        message.contains('username exists')) {
       return 'An account with this email already exists.';
-    } else if (message.contains('limit exceeded') || message.contains('too many')) {
+    } else if (message.contains('limit exceeded') ||
+        message.contains('too many')) {
       return 'Too many attempts. Please try again later.';
     } else if (message.contains('network')) {
       return 'Network error. Please check your connection.';

@@ -8,6 +8,7 @@ import 'account_operations.dart';
 import 'database_service.dart';
 import 'billing_service.dart';
 import 'secure_authorization_service.dart';
+import 'analytics_controller.dart';
 import 'push_token_service.dart';
 import 'bill_reminder_service.dart';
 import 'user_auth_service.dart';
@@ -108,6 +109,7 @@ class AccountSessionService {
   }
 
   static Future<void> _pauseAccountWork() async {
+    unawaited(AnalyticsController.suspend());
     _authorizationGeneration++;
     DatabaseService.stopPaidVerification();
     SecureAuthorizationService.instance.clearSession();
@@ -492,6 +494,9 @@ class AccountSessionService {
         await service.start(accountId);
       } else {
         await service.refresh();
+      }
+      if (current()) {
+        unawaited(AnalyticsController.resume());
       }
     } catch (_) {
       if (current()) {
