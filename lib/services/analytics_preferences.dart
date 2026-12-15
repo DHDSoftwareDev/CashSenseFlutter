@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'account_storage.dart';
+import 'analytics_eligibility_policy.dart';
 import 'account_operations.dart';
 import 'secure_authorization_service.dart';
 
@@ -17,24 +18,34 @@ class AnalyticsPreferences {
   }
 
   static Future<bool> isEnabled() async {
+    return await readChoice() == AnalyticsUserChoice.allowed;
+  }
+
+  static Future<AnalyticsUserChoice> readChoice() async {
     try {
       final authorization = SecureAuthorizationService.instance;
       final subject = authorization.userId;
       final generation = AccountOperations.generation;
       final key = _keyFor(subject);
 
-      if (key == null) return false;
+      if (key == null) return AnalyticsUserChoice.denied;
 
       final prefs = await SharedPreferences.getInstance();
 
       if (authorization.userId != subject ||
           AccountOperations.generation != generation) {
-        return false;
+        return AnalyticsUserChoice.denied;
       }
 
-      return prefs.getBool(key) ?? false;
+      final value = prefs.getBool(key);
+
+      if (value == null) {
+        return AnalyticsUserChoice.unset;
+      }
+
+      return value ? AnalyticsUserChoice.allowed : AnalyticsUserChoice.denied;
     } catch (_) {
-      return false;
+      return AnalyticsUserChoice.denied;
     }
   }
 

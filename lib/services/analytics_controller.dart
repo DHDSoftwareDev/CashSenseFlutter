@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'account_operations.dart';
 import 'analytics_preferences.dart';
+import 'analytics_preference_policy.dart';
+import 'device_analytics_preferences.dart';
 import 'analytics_eligibility_policy.dart';
 import 'analytics_service.dart';
 import 'secure_authorization_service.dart';
@@ -14,6 +16,9 @@ class AnalyticsController {
   static bool _started = false;
   static bool _suspended = true;
   static int _revision = 0;
+  static int _privacyWrites = 0;
+  static bool _privacyWriteFailed = false;
+  static Future<void> _privacyQueue = Future<void>.value();
   static Timer? _eligibilityMonitor;
   static bool _lastEligibility = false;
 
@@ -54,6 +59,8 @@ class AnalyticsController {
       _started &&
       _productionApproved &&
       !_suspended &&
+      _privacyWrites == 0 &&
+      !_privacyWriteFailed &&
       !AccountOperations.paused &&
       _authorization.userId != null &&
       _authorization.hasValidLease &&
@@ -69,8 +76,23 @@ class AnalyticsController {
     AnalyticsService.blockEvents();
 
     _pending = _pending.then((_) async {
+      if (revision != _revision) return;
       try {
-        final consent = await AnalyticsPreferences.isEnabled();
+        final accountChoice = await AnalyticsPreferences.readChoice();
+
+        final deviceChoice = await DeviceAnalyticsPreferences.read();
+
+        final audience = _authorization.canUseTestingTools
+            ? AnalyticsAudience.internal
+            : _authorization.userId == null || !_authorization.hasValidLease
+            ? AnalyticsAudience.unknown
+            : AnalyticsAudience.regular;
+
+        final choice = AnalyticsPreferencePolicy.resolve(
+          deviceChoice: deviceChoice,
+          accountChoice: accountChoice,
+          audience: audience,
+        );
 
         final enable =
             revision == _revision &&
@@ -79,16 +101,14 @@ class AnalyticsController {
             _eligible &&
             AnalyticsEligibilityPolicy.allowsCollection(
               regionalRule: _regionalRule,
-              userChoice: consent
-                  ? AnalyticsUserChoice.allowed
-                  : AnalyticsUserChoice.denied,
-              audience: _authorization.canUseTestingTools
-                  ? AnalyticsAudience.internal
-                  : AnalyticsAudience.regular,
+              userChoice: choice,
+              audience: audience,
               productionApproved: _productionApproved,
               sessionReady: _eligible,
-              privacyResolved: consent,
+              privacyResolved: choice == AnalyticsUserChoice.allowed,
             );
+
+        if (revision != _revision) return;
 
         await AnalyticsService.setCollectionEnabled(
           enable,
@@ -125,15 +145,55 @@ class AnalyticsController {
     return refresh();
   }
 
-  static Future<void> updatePreference(bool value) async {
-    if (!value) {
-      AnalyticsService.blockEvents();
-    }
+  static Future<void> _writePrivacyPreference(Future<void> Function() save) {
+    _privacyWrites++;
+    AnalyticsService.blockEvents();
 
-    try {
+    final disable = refresh();
+
+    final operation = _privacyQueue.then((_) async {
+      try {
+        await disable;
+
+        await AnalyticsService.setCollectionEnabled(false, internalUser: true);
+
+        await save();
+      } catch (_) {
+        _privacyWriteFailed = true;
+        rethrow;
+      } finally {
+        _privacyWrites--;
+        await refresh();
+      }
+    });
+
+    _privacyQueue = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
+
+    return operation;
+  }
+
+  static Future<void> updateDevicePreference(bool value) {
+    return _writePrivacyPreference(
+      () => DeviceAnalyticsPreferences.save(value),
+    );
+  }
+
+  static Future<void> updatePreference(bool value) {
+    final account = _authorization.userId;
+    final generation = AccountOperations.generation;
+
+    return _writePrivacyPreference(() async {
+      if (account == null ||
+          account != _authorization.userId ||
+          generation != AccountOperations.generation ||
+          AccountOperations.paused) {
+        throw StateError('Account session changed.');
+      }
+
       await AnalyticsPreferences.setEnabled(value);
-    } finally {
-      unawaited(refresh());
-    }
+    });
   }
 }

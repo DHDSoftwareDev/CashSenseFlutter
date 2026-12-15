@@ -9,6 +9,7 @@ import 'login_screen.dart';
 import 'dashboard_screen.dart';
 import 'main_navigation_screen.dart';
 import '../utils/root_scaffold.dart';
+import '../widgets/analytics_privacy_control.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -69,12 +70,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
             );
             Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (_) => MainNavigationScreen(key: mainNavKey)),
+              MaterialPageRoute(
+                builder: (_) => MainNavigationScreen(key: mainNavKey),
+              ),
             );
           } else {
             // Unexpected next step — navigate to verification if required
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Account created — please verify your email.')),
+              const SnackBar(
+                content: Text('Account created — please verify your email.'),
+              ),
             );
             Navigator.pushReplacement(
               context,
@@ -111,17 +116,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Sign up failed: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Sign up failed: $e')));
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
     }
   }
-
- 
 
   InputDecoration _fieldDecoration({
     required String label,
@@ -149,24 +152,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.primary,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.error,
-          width: 1,
-        ),
+        borderSide: BorderSide(color: colorScheme.error, width: 1),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.error,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: colorScheme.error, width: 1.5),
       ),
     );
   }
@@ -180,10 +174,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       appBar: AppBar(
         title: const Text(
           'Sign Up',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
         backgroundColor: colorScheme.primary,
@@ -209,16 +200,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   'Create Account',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'Sign up to get started',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 28),
 
@@ -237,10 +228,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       Text(
                         'ACCOUNT DETAILS',
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: colorScheme.primary,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.7,
-                            ),
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -299,10 +290,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       Text(
                         'PASSWORD',
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: colorScheme.primary,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.7,
-                            ),
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -381,6 +372,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   ),
                 ),
 
+                const SizedBox(height: 16),
+                AnalyticsPrivacyControl(enabled: !_isLoading),
                 const SizedBox(height: 22),
 
                 SizedBox(
@@ -390,10 +383,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: colorScheme.primary,
                       foregroundColor: colorScheme.onPrimary,
-                      disabledBackgroundColor:
-                          colorScheme.primary.withValues(alpha: 0.45),
-                      disabledForegroundColor:
-                          colorScheme.onPrimary.withValues(alpha: 0.75),
+                      disabledBackgroundColor: colorScheme.primary.withValues(
+                        alpha: 0.45,
+                      ),
+                      disabledForegroundColor: colorScheme.onPrimary.withValues(
+                        alpha: 0.75,
+                      ),
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

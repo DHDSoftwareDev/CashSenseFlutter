@@ -18,6 +18,7 @@ import 'signup_screen.dart';
 import 'dashboard_screen.dart';
 import 'main_navigation_screen.dart';
 import '../utils/root_scaffold.dart';
+import '../widgets/analytics_privacy_control.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -120,7 +121,9 @@ class _LoginScreenState extends State<LoginScreen> {
         }
         await CognitoService.signOut();
         if (await CognitoService.isSignedIn()) {
-          throw StateError('Could not sign out the previous account. Please try again.');
+          throw StateError(
+            'Could not sign out the previous account. Please try again.',
+          );
         }
       }
       final result = await CognitoService.signIn(
@@ -414,10 +417,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.primary,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -425,10 +425,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(
-          color: colorScheme.error,
-          width: 1.5,
-        ),
+        borderSide: BorderSide(color: colorScheme.error, width: 1.5),
       ),
     );
   }
@@ -442,10 +439,7 @@ class _LoginScreenState extends State<LoginScreen> {
       appBar: AppBar(
         title: const Text(
           'Login',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
         backgroundColor: colorScheme.primary,
@@ -473,12 +467,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Welcome Back',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
 
                     const SizedBox(height: 6),
@@ -486,12 +476,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Sign in to continue',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyLarge
-                          ?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
 
                     const SizedBox(height: 28),
@@ -502,8 +489,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: colorScheme.surface,
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: colorScheme.outlineVariant
-                              .withValues(alpha: 0.35),
+                          color: colorScheme.outlineVariant.withValues(
+                            alpha: 0.35,
+                          ),
                         ),
                       ),
                       child: Column(
@@ -511,9 +499,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Text(
                             'ACCOUNT LOGIN',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
+                            style: Theme.of(context).textTheme.labelLarge
                                 ?.copyWith(
                                   color: colorScheme.primary,
                                   fontWeight: FontWeight.w700,
@@ -536,8 +522,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             keyboardType: TextInputType.emailAddress,
                             textInputAction: TextInputAction.next,
                             validator: (value) {
-                              if (value == null ||
-                                  value.trim().isEmpty) {
+                              if (value == null || value.trim().isEmpty) {
                                 return 'Please enter your email';
                               }
 
@@ -553,9 +538,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                           TextFormField(
                             controller: _passwordController,
-                            autofillHints: const [
-                              AutofillHints.password,
-                            ],
+                            autofillHints: const [AutofillHints.password],
                             decoration: _fieldDecoration(
                               label: 'Password',
                               icon: Icons.lock_outline_rounded,
@@ -570,8 +553,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 onPressed: () {
                                   setState(
-                                    () => _obscurePassword =
-                                        !_obscurePassword,
+                                    () => _obscurePassword = !_obscurePassword,
                                   );
                                 },
                               ),
@@ -604,13 +586,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
 
+                    const SizedBox(height: 16),
+                    AnalyticsPrivacyControl(enabled: !_isLoading),
                     const SizedBox(height: 22),
 
                     SizedBox(
                       height: 52,
                       child: FilledButton(
-                        onPressed:
-                            _isLoading ? null : () => _handleLogin(),
+                        onPressed: _isLoading ? null : () => _handleLogin(),
                         style: FilledButton.styleFrom(
                           backgroundColor: colorScheme.primary,
                           foregroundColor: colorScheme.onPrimary,
@@ -644,9 +627,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         Text(
                           "Don't have an account?",
-                          style: TextStyle(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                          style: TextStyle(color: colorScheme.onSurfaceVariant),
                         ),
                         TextButton(
                           onPressed: () {
@@ -659,9 +640,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           },
                           child: const Text(
                             'Sign Up',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
                       ],

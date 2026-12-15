@@ -11,6 +11,7 @@ import '../services/aws_api_service.dart';
 import '../services/secure_authorization_service.dart';
 import '../services/report_ads.dart';
 import '../services/analytics_preferences.dart';
+import '../widgets/analytics_privacy_control.dart';
 import '../services/analytics_service.dart';
 import '../services/analytics_controller.dart';
 
@@ -1393,12 +1394,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
 
     return _buildSection('Privacy & Data', [
+      const AnalyticsPrivacyControl(),
       SwitchListTile(
         secondary: const Icon(Icons.analytics_outlined),
-        title: const Text('Usage Analytics'),
+        title: const Text('Account Usage Analytics'),
         subtitle: const Text(
-          'Help improve CashSense by sharing optional app usage data. '
-          'Your financial records are not included.',
+          'Allow optional app usage measurement for this account. '
+          'Device-level denial takes priority. '
+          'Financial records are not included in custom usage events.',
         ),
         value: _usageAnalyticsEnabled,
         onChanged: _analyticsPreferenceLoading ? null : _setUsageAnalytics,
