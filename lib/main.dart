@@ -17,6 +17,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'services/analytics_controller.dart';
+import 'services/remote_config_service.dart';
 import 'services/crashlytics_controller.dart';
 import 'services/privacy_consent_service.dart';
 import 'services/database_service.dart';
@@ -132,6 +133,7 @@ Future<void> _openStartupAccount() async {
 
     // Analytics must not interrupt notification initialization.
     unawaited(AnalyticsController.initialize());
+    unawaited(RemoteConfigService.refresh());
     debugPrint('✅ Notification handlers initialized');
   });
 

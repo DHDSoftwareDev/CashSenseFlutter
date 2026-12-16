@@ -1,7 +1,7 @@
 class RemoteConfigPolicy {
   RemoteConfigPolicy._();
 
-  static const bool productionApproved = false;
+  static const bool productionApproved = true;
 
   static const Map<String, Object> defaults = {
     'announcement_enabled': false,

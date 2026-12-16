@@ -123,6 +123,7 @@ class AccountSessionService {
   static Future<void> _resumeAccountWork() async {
     await refreshSecureAuthorization();
     AccountOperations.resume();
+    unawaited(AnalyticsController.resume());
     await HomeScreenWidgetService.resumeForAccount();
     try {
       await BillingService.init();
@@ -190,6 +191,7 @@ class AccountSessionService {
       await markProfileOpened();
       BillReminderService().resetForAccountChange();
       AccountOperations.resume();
+      unawaited(AnalyticsController.resume());
       final mount = onProfileOpened;
       if (mount == null) {
         throw StateError('Account UI is unavailable.');

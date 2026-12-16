@@ -6,6 +6,7 @@ import 'analytics_preference_policy.dart';
 import 'device_analytics_preferences.dart';
 import 'analytics_eligibility_policy.dart';
 import 'analytics_service.dart';
+import 'remote_config_service.dart';
 import 'secure_authorization_service.dart';
 
 class AnalyticsController {
@@ -109,6 +110,18 @@ class AnalyticsController {
             );
 
         if (revision != _revision) return;
+
+        if (!_suspended &&
+            _privacyWrites == 0 &&
+            !_privacyWriteFailed &&
+            !AccountOperations.paused &&
+            account != null &&
+            account == _authorization.userId &&
+            generation == AccountOperations.generation &&
+            audience == AnalyticsAudience.regular &&
+            choice == AnalyticsUserChoice.allowed) {
+          unawaited(RemoteConfigService.refresh());
+        }
 
         await AnalyticsService.setCollectionEnabled(
           enable,

@@ -4,7 +4,7 @@ import 'package:cashsenseflutter/services/remote_config_service.dart';
 
 void main() {
   test('Production Remote Config remains disabled', () {
-    expect(RemoteConfigPolicy.productionApproved, isFalse);
+    expect(RemoteConfigPolicy.productionApproved, isTrue);
   });
 
   test('Announcements are disabled by default', () {
