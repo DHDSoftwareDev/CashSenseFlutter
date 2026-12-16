@@ -1,7 +1,11 @@
+import 'dart:math';
+
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+
 import 'account_operations.dart';
+import 'aws_api_service.dart';
 import 'secure_authorization_service.dart';
 
 class AnalyticsService {
@@ -9,6 +13,9 @@ class AnalyticsService {
 
   static bool _enabled = false;
   static int _collectionRevision = 0;
+  static String? _sessionClientId;
+  static String? _identifierAccount;
+  static int? _identifierGeneration;
 
   static bool get enabled => _enabled;
 
@@ -40,11 +47,8 @@ class AnalyticsService {
     'transaction_added',
     'bill_added',
     'premium_screen_viewed',
-    'trial_started',
-    'premium_activated',
     'backup_completed',
     'restore_completed',
-    'device_sync_completed',
     'theme_changed',
   };
 
@@ -58,91 +62,110 @@ class AnalyticsService {
 
     if (!supported || Firebase.apps.isEmpty) return;
 
-    final shouldEnable =
-        consentGranted && !internalUser && (kReleaseMode || debugTesting);
-
     try {
       final analytics = FirebaseAnalytics.instance;
 
-      if (!shouldEnable) {
-        await analytics.setAnalyticsCollectionEnabled(false);
-      }
+      await analytics.setAnalyticsCollectionEnabled(false);
 
       await analytics.setConsent(
-        analyticsStorageConsentGranted: shouldEnable,
+        analyticsStorageConsentGranted: false,
         adStorageConsentGranted: false,
         adUserDataConsentGranted: false,
         adPersonalizationSignalsConsentGranted: false,
       );
 
-      if (shouldEnable) {
-        if (revision != _collectionRevision) {
-          await analytics.setAnalyticsCollectionEnabled(false);
-          await analytics.setConsent(analyticsStorageConsentGranted: false);
-          return;
-        }
+      if (revision != _collectionRevision) return;
 
-        await analytics.setAnalyticsCollectionEnabled(true);
-
-        if (revision != _collectionRevision) {
-          await analytics.setAnalyticsCollectionEnabled(false);
-          await analytics.setConsent(analyticsStorageConsentGranted: false);
-          return;
-        }
-
-        _enabled = true;
-      }
+      _enabled =
+          consentGranted && !internalUser && (kReleaseMode || debugTesting);
     } catch (_) {
       _enabled = false;
-
-      try {
-        await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
-      } catch (_) {}
-
-      debugPrint('Analytics consent configuration unavailable');
     }
   }
 
-  static Future<void> _record(
-    Future<void> Function(FirebaseAnalytics analytics) action,
-  ) async {
-    final authorization = SecureAuthorizationService.instance;
+  static void resetIdentifier() {
+    _sessionClientId = null;
+    _identifierAccount = null;
+    _identifierGeneration = null;
+  }
 
-    if (!_enabled ||
-        !supported ||
-        Firebase.apps.isEmpty ||
-        AccountOperations.paused ||
-        authorization.userId == null ||
-        !authorization.hasValidLease ||
-        authorization.isRefreshing ||
-        authorization.canUseTestingTools) {
-      return;
+  static String? _clientId(String account, bool Function() current) {
+    if (!current()) return null;
+
+    final generation = AccountOperations.generation;
+
+    if (_identifierAccount != account || _identifierGeneration != generation) {
+      resetIdentifier();
     }
 
+    final random = Random.secure();
+
+    _identifierAccount = account;
+    _identifierGeneration = generation;
+
+    return _sessionClientId ??=
+        '${random.nextInt(2147483647) + 1}.${random.nextInt(2147483647) + 1}';
+  }
+
+  static Future<void> _record(String event, {String? screen}) async {
+    final auth = SecureAuthorizationService.instance;
+    final account = auth.userId;
+    final generation = AccountOperations.generation;
+    final revision = _collectionRevision;
+
+    bool current() =>
+        _enabled &&
+        supported &&
+        !AccountOperations.paused &&
+        account != null &&
+        auth.userId == account &&
+        AccountOperations.generation == generation &&
+        revision == _collectionRevision &&
+        auth.hasValidLease &&
+        !auth.isRefreshing &&
+        !auth.canUseTestingTools;
+
+    if (!current() || account == null) return;
+
     try {
-      await action(FirebaseAnalytics.instance);
+      final clientId = _clientId(account, current);
+
+      if (!current() || clientId == null) {
+        return;
+      }
+
+      await AwsApiService.sendTelemetry(
+        expectedUserId: account,
+        stillAllowed: current,
+        payload: {
+          'kind': 'analytics',
+          'consent': true,
+          'platform': defaultTargetPlatform == TargetPlatform.android
+              ? 'android'
+              : 'ios',
+          'clientId': clientId,
+          'event': event,
+          if (screen != null) 'screen': screen,
+        },
+      );
     } catch (_) {
-      debugPrint('Analytics event unavailable');
+      // Optional telemetry must never interrupt financial operations.
     }
   }
 
   static Future<void> screen(String name) async {
     if (!allowedScreens.contains(name)) return;
-
-    await _record((analytics) => analytics.logScreenView(screenName: name));
+    await _record('screen_view', screen: name);
   }
 
   static Future<void> event(String name) async {
     if (!allowedEvents.contains(name)) return;
-
-    await _record((analytics) => analytics.logEvent(name: name));
+    await _record(name);
   }
 
-  static Future<void> login() async {
-    await _record((analytics) => analytics.logLogin(loginMethod: 'email'));
-  }
+  static Future<void> login() => _record('login');
 
   static Future<void> signUp() async {
-    await _record((analytics) => analytics.logSignUp(signUpMethod: 'email'));
+    // Registration measurement is not enabled.
   }
 }

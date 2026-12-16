@@ -1,3 +1,4 @@
+import 'technical_telemetry_service.dart';
 import 'account_operations.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -52,7 +53,16 @@ class RemoteSyncService {
     await DatabaseService.refreshPaidEntitlement(accountId);
   }
 
-  static Future<bool> restoreLatestCloudBackup({required bool forceOverwrite}) {
+  static Future<bool> restoreLatestCloudBackup({
+    required bool forceOverwrite,
+  }) => TechnicalTelemetryService.measure(
+    'restore',
+    () => _restoreLatestCloudBackup(forceOverwrite: forceOverwrite),
+  );
+
+  static Future<bool> _restoreLatestCloudBackup({
+    required bool forceOverwrite,
+  }) {
     return AccountOperations.run(() async {
       final owner = await BackupAccessService.requireCloudAccess();
 

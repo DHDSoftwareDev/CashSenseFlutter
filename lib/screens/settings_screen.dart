@@ -1484,7 +1484,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: const Text(
           'Save your optional analytics preference for this account. '
           'Device-level denial takes priority. '
-          'Analytics collection is currently disabled.',
+          'Collection requires consent and an eligible signed-in account.',
         ),
         value: _usageAnalyticsEnabled,
         onChanged: _analyticsPreferenceLoading ? null : _setUsageAnalytics,
@@ -2446,13 +2446,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'No storage or transmission method can be guaranteed completely secure. Users should protect their devices, account credentials and exported financial records.\n\n'
             '4. Google Firebase Services\n\n'
             'Firebase Cloud Messaging supports push notifications and may process application installation identifiers, device tokens and notification delivery information.\n\n'
-            'Google Firebase Analytics is designed to measure application usage, including screen visits, feature interactions, application versions and device-related information. Analytics information may include pseudonymous installation identifiers and is not necessarily anonymous.\n\n'
+            'Optional usage analytics measures selected screen visits and feature interactions through AWS and Google Analytics. A temporary random client identifier is used. Analytics information is pseudonymous and is not necessarily anonymous.\n\n'
             'Our custom analytics events are designed not to include financial balances, transaction amounts, account numbers, transaction descriptions, email addresses or financial records.\n\n'
             'The new analytics implementation is designed to require affirmative account permission worldwide. Device-level denial takes priority. Signed-out sessions and authorized developer or tester sessions are excluded from the intended analytics eligibility policy.\n\n'
-            'Firebase Crashlytics is intended to help diagnose application crashes. Diagnostic reports may contain device information, application versions, stack traces and technical error information. Its SDK may temporarily store diagnostic reports locally.\n\n'
-            'Firebase Performance Monitoring is intended to measure application responsiveness, startup performance and network performance. Performance information may include technical device and network information.\n\n'
+            'Optional technical diagnostics submits limited approved error codes to AWS. Native Firebase Crashlytics automatic uploads remain disabled. Its SDK may temporarily store diagnostic reports locally.\n\n'
+            'Optional performance monitoring submits approved operation names and elapsed times to AWS. Native Firebase Performance Monitoring collection remains disabled.\n\n'
             'Firebase Remote Config is intended to deliver non-security-related application configuration, such as announcements and update notices. It may process application installation identifiers when remote fetching is used.\n\n'
-            'The new optional Analytics, Crashlytics automatic reporting, Performance Monitoring and Remote Config fetching implementations are configured as inactive pending verification. Installing these SDKs does not mean that all Firebase-related processing is disabled.\n\n'
+            'Optional usage analytics, technical diagnostics and performance monitoring require applicable affirmative permissions. Remote Config fetching requires analytics permission. Signed-out and authorized developer or tester sessions are excluded. Native automatic analytics, crash reporting and performance collection remain disabled.\n\n'
             '5. Advertising and Consent\n\n'
             'CashSense uses Google AdMob to provide advertising to eligible users of the free application.\n\n'
             'Google and its advertising partners may process device identifiers, IP addresses, advertising interactions and consent information to deliver, measure and protect advertising services.\n\n'
@@ -2470,7 +2470,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Google\'s privacy policy is available at https://policies.google.com/privacy. Information about Google\'s partner services is available at https://policies.google.com/technologies/partner-sites.\n\n'
             '8. Your Privacy Choices and Rights\n\n'
             'You may manage your financial records, export available data and request account deletion through the available application features.\n\n'
-            'Device Analytics Permission and Account Usage Analytics settings allow you to manage optional usage analytics preferences. These preferences do not activate reporting while the implementation remains disabled.\n\n'
+            'Device Analytics Permission and Account Usage Analytics manage optional usage measurement. Separate Technical Diagnostics and Performance Monitoring settings manage those optional services. Permissions may be withdrawn in Settings to stop future collection, subject to requests already in progress.\n\n'
             'You may manage notification permissions through your device settings and advertising consent through available advertising privacy options.\n\n'
             'Depending on applicable law, you may have rights to access, correct, delete or obtain a copy of your personal information, withdraw consent or object to certain processing.\n\n'
             'Contact support@dhdsoftware.com to submit privacy requests or ask about available choices.\n\n'

@@ -23,8 +23,8 @@ class AnalyticsController {
   static Timer? _eligibilityMonitor;
   static bool _lastEligibility = false;
 
-  // Do not enable until privacy and runtime tests pass.
-  static const bool _productionApproved = false;
+  // Enables consent-gated AWS telemetry, not native collection.
+  static const bool _productionApproved = true;
 
   static Future<void> _pending = Future<void>.value();
 
@@ -67,6 +67,10 @@ class AnalyticsController {
       _authorization.hasValidLease &&
       !_authorization.isRefreshing &&
       !_authorization.canUseTestingTools;
+
+  static bool get telemetrySessionEligible => _eligible;
+
+  static int get privacyRevision => _revision;
 
   static Future<void> refresh() {
     _lastEligibility = _eligible;
@@ -111,22 +115,24 @@ class AnalyticsController {
 
         if (revision != _revision) return;
 
-        if (!_suspended &&
-            _privacyWrites == 0 &&
-            !_privacyWriteFailed &&
-            !AccountOperations.paused &&
-            account != null &&
-            account == _authorization.userId &&
-            generation == AccountOperations.generation &&
-            audience == AnalyticsAudience.regular &&
-            choice == AnalyticsUserChoice.allowed) {
-          unawaited(RemoteConfigService.refresh());
-        }
-
         await AnalyticsService.setCollectionEnabled(
           enable,
           internalUser: !enable,
         );
+
+        if (enable &&
+            AnalyticsService.enabled &&
+            revision == _revision &&
+            _eligible) {
+          unawaited(
+            RemoteConfigService.refresh(
+              stillAllowed: () =>
+                  revision == _revision &&
+                  _eligible &&
+                  AnalyticsService.enabled,
+            ),
+          );
+        }
 
         if (revision != _revision ||
             account != _authorization.userId ||
@@ -148,6 +154,7 @@ class AnalyticsController {
   }
 
   static Future<void> suspend() {
+    AnalyticsService.resetIdentifier();
     _suspended = true;
     AnalyticsService.blockEvents();
     return refresh();
@@ -160,6 +167,7 @@ class AnalyticsController {
 
   static Future<void> _writePrivacyPreference(Future<void> Function() save) {
     _privacyWrites++;
+    AnalyticsService.resetIdentifier();
     AnalyticsService.blockEvents();
 
     final disable = refresh();

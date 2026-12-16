@@ -33,14 +33,17 @@ class RemoteConfigService {
         !auth.canUseTestingTools;
   }
 
-  static Future<void> refresh() async {
-    if (_fetching || !_eligible || Firebase.apps.isEmpty) return;
+  static Future<void> refresh({required bool Function() stillAllowed}) async {
+    if (_fetching || !_eligible || !stillAllowed() || Firebase.apps.isEmpty) {
+      return;
+    }
 
     final auth = SecureAuthorizationService.instance;
     final account = auth.userId;
     final generation = AccountOperations.generation;
 
     bool current() =>
+        stillAllowed() &&
         _eligible &&
         auth.userId == account &&
         AccountOperations.generation == generation;

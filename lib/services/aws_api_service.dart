@@ -167,6 +167,38 @@ class AwsApiService {
     return decoded;
   }
 
+  static Future<void> sendTelemetry({
+    required String expectedUserId,
+    required Map<String, dynamic> payload,
+    required bool Function() stillAllowed,
+  }) async {
+    if (!stillAllowed()) return;
+
+    final token = await _billingTokenForUser(expectedUserId);
+
+    if (!stillAllowed()) return;
+
+    final uri = Uri.parse(
+      'https://0ic4wr3xsc.execute-api.us-east-1.amazonaws.com/prod/telemetry',
+    );
+
+    final response = await http
+        .post(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          },
+          body: jsonEncode(payload),
+        )
+        .timeout(const Duration(seconds: 10));
+
+    if (response.statusCode != 202) {
+      throw StateError('Telemetry request not accepted.');
+    }
+  }
+
   static Future<String> getIdToken() async {
     return _getIdToken();
   }
