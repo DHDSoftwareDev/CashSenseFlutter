@@ -1,3 +1,4 @@
+import '../services/internal_testing_config.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -7,8 +8,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/database_service.dart';
 import '../services/report_ads.dart';
 
-const adTestingEnabled =
-    kDebugMode && bool.fromEnvironment('CASHSENSE_AD_TESTING');
+const adTestingEnabled = InternalTestingConfig.enabled;
 
 const useAndroidAdMobTestUnits =
     kDebugMode &&
@@ -20,34 +20,45 @@ const useIosAdMobTestUnits =
     adTestingEnabled &&
     bool.fromEnvironment('CASHSENSE_IOS_ADMOB_UNITS');
 
-String? get _bannerAdUnitId => switch (defaultTargetPlatform) {
-  TargetPlatform.android =>
-    kReleaseMode
-        ? 'ca-app-pub-3193820644001678/1636980832'
-        : 'ca-app-pub-3940256099942544/9214589741',
-  TargetPlatform.iOS =>
-    kReleaseMode
-        ? 'ca-app-pub-3193820644001678/9448428184'
-        : 'ca-app-pub-3940256099942544/2435281174',
-  _ => null,
-};
+String? get _bannerAdUnitId {
+  if (kIsWeb || !DatabaseService.bannerAdsAllowed) return null;
+
+  final useDemo =
+      InternalTestingConfig.useTestAds || DatabaseService.testAdsAllowed;
+
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.android =>
+      !useDemo
+          ? 'ca-app-pub-3193820644001678/1636980832'
+          : 'ca-app-pub-3940256099942544/9214589741',
+    TargetPlatform.iOS =>
+      !useDemo
+          ? 'ca-app-pub-3193820644001678/9448428184'
+          : 'ca-app-pub-3940256099942544/2435281174',
+    _ => null,
+  };
+}
 
 class BannerAdWidget extends StatelessWidget {
   const BannerAdWidget({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final adUnitId = kIsWeb ? null : _bannerAdUnitId;
-    if (adUnitId == null ||
+    if (kIsWeb ||
         MediaQuery.viewInsetsOf(context).bottom > 0 ||
         ModalRoute.isCurrentOf(context) == false) {
       return const SizedBox.shrink();
     }
 
-    return ValueListenableBuilder<bool>(
-      valueListenable: DatabaseService.adEligibility,
-      builder: (context, allowed, child) {
-        if (!allowed || !DatabaseService.adsAllowed) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        DatabaseService.bannerEligibility,
+        DatabaseService.simulationVersion,
+        DatabaseService.localMembershipVersion,
+      ]),
+      builder: (context, child) {
+        final adUnitId = _bannerAdUnitId;
+        if (adUnitId == null || !DatabaseService.bannerAdsAllowed) {
           return const SizedBox.shrink();
         }
 
@@ -97,21 +108,25 @@ class _AdaptiveBannerState extends State<_AdaptiveBanner> {
     unawaited(_load());
   }
 
+  bool get _eligible =>
+      DatabaseService.bannerAdsAllowed && widget.adUnitId == _bannerAdUnitId;
+
   Future<void> _load() async {
+    if (!mounted || !_eligible) return;
     try {
       if (!await ReportAds.canRequestBanner()) {
-        if (mounted && DatabaseService.adsAllowed) {
+        if (mounted && _eligible) {
           _handleFailure('Ad consent not confirmed');
         }
         return;
       }
-      if (!mounted || !DatabaseService.adsAllowed) return;
+      if (!mounted || !_eligible) return;
       final size =
           _size ??
           await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
             widget.width,
           );
-      if (!mounted || !DatabaseService.adsAllowed) {
+      if (!mounted || !_eligible) {
         return;
       }
       if (size == null) {
@@ -125,9 +140,7 @@ class _AdaptiveBannerState extends State<_AdaptiveBanner> {
         request: const AdRequest(),
         listener: BannerAdListener(
           onAdLoaded: (ad) {
-            if (!mounted ||
-                !identical(_ad, ad) ||
-                !DatabaseService.adsAllowed) {
+            if (!mounted || !identical(_ad, ad) || !_eligible) {
               return;
             }
             _log('loaded');
@@ -166,7 +179,7 @@ class _AdaptiveBannerState extends State<_AdaptiveBanner> {
   }
 
   void _log(String message) {
-    if (kDebugMode || adTestingEnabled) {
+    if (kDebugMode || DatabaseService.testAdsAllowed) {
       debugPrint('CashSense banner ${widget.adUnitId}: $message');
     }
   }
@@ -189,7 +202,7 @@ class _AdaptiveBannerState extends State<_AdaptiveBanner> {
   @override
   Widget build(BuildContext context) {
     final size = _size;
-    if (size == null) return const SizedBox.shrink();
+    if (!_eligible || size == null) return const SizedBox.shrink();
 
     return SafeArea(
       top: false,

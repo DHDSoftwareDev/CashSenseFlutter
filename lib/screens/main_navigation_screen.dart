@@ -1,3 +1,4 @@
+import '../services/database_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/analytics_service.dart';
@@ -271,9 +272,13 @@ class MainNavigationScreenState extends State<MainNavigationScreen> {
                     ),
 
                     ListenableBuilder(
-                      listenable: SecureAuthorizationService.instance,
+                      listenable: Listenable.merge([
+                        SecureAuthorizationService.instance,
+                        DatabaseService.simulationVersion,
+                        DatabaseService.localMembershipVersion,
+                      ]),
                       builder: (context, _) {
-                        if (!adTestingEnabled || !supportsAdTesting) {
+                        if (!supportsAdTesting) {
                           return const SizedBox.shrink();
                         }
                         return ListTile(

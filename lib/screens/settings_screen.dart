@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../services/database_service.dart';
+import '../services/membership_simulation_policy.dart';
 import '../services/aws_api_service.dart';
 import '../services/secure_authorization_service.dart';
 import '../services/report_ads.dart';
@@ -410,6 +411,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showSubscriptionModeDialog() {
+    if (DatabaseService.canSimulateMembership) {
+      _showMembershipTestingMenu();
+      return;
+    }
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -438,6 +444,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Developer'),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showMembershipTestingMenu() async {
+    if (!mounted || !DatabaseService.canSimulateMembership) return;
+
+    final current = DatabaseService.membershipSimulation;
+    final testingAccount = SecureAuthorizationService.instance.userId;
+    final testingGeneration = AccountOperations.generation;
+
+    final selected = await showDialog<MembershipSimulationMode>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Membership Testing'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Text(
+              'Testing modes do not change your actual subscription '
+              'or AWS authorization.',
+            ),
+          ),
+          for (final mode in MembershipSimulationMode.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, mode),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  current == mode
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                ),
+                title: Text(switch (mode) {
+                  MembershipSimulationMode.normal => 'Normal Mode',
+                  MembershipSimulationMode.free => 'Free Mode',
+                  MembershipSimulationMode.premium => 'Premium Mode',
+                  MembershipSimulationMode.trial => 'Trial Mode',
+                }),
+                subtitle: Text(switch (mode) {
+                  MembershipSimulationMode.normal =>
+                    'Use actual account membership',
+                  MembershipSimulationMode.free => 'Simulate free membership',
+                  MembershipSimulationMode.premium =>
+                    'Simulate Premium membership',
+                  MembershipSimulationMode.trial => 'Simulate trial membership',
+                }),
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted ||
+        selected == null ||
+        testingAccount != SecureAuthorizationService.instance.userId ||
+        testingGeneration != AccountOperations.generation ||
+        testingGeneration != _accountGeneration ||
+        !DatabaseService.canSimulateMembership) {
+      return;
+    }
+
+    final applied = DatabaseService.setMembershipSimulation(selected);
+
+    setState(() {});
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          applied
+              ? 'Testing mode selected: ${selected.name}'
+              : 'Testing authorization is unavailable.',
+        ),
       ),
     );
   }
@@ -584,7 +667,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     child: ValueListenableBuilder<String>(
-                      valueListenable: DatabaseService.subscriptionVersion,
+                      valueListenable: DatabaseService.localMembershipVersion,
                       builder: (context, plan, _) => ListTile(
                         leading: const Icon(
                           Icons.workspace_premium,
@@ -787,7 +870,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   bool _hasActiveSubscription() {
-    final plan = DatabaseService.subscriptionVersion.value;
+    final plan = DatabaseService.localMembershipVersion.value;
     return plan != 'Free';
   }
 

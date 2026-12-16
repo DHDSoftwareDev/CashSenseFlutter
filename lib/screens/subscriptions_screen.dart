@@ -60,9 +60,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       unawaited(AnalyticsService.event('premium_screen_viewed'));
     });
 
-    _currentPlan = DatabaseService.subscriptionVersion.value;
-    DatabaseService.subscriptionVersion.addListener(_membershipChanged);
+    _currentPlan = DatabaseService.localMembershipVersion.value;
+    DatabaseService.localMembershipVersion.addListener(_membershipChanged);
     DatabaseService.verifiedTrialVersion.addListener(_membershipChanged);
+    DatabaseService.simulationVersion.addListener(_membershipChanged);
     _appliedPromo = DatabaseService.getSetting<String>('appliedPromoCode');
     // promo/trial info will be read on demand from DatabaseService/BillingService
     _loadPrices();
@@ -70,13 +71,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   void _membershipChanged() {
     if (!mounted) return;
-    setState(() => _currentPlan = DatabaseService.subscriptionVersion.value);
+    setState(() => _currentPlan = DatabaseService.localMembershipVersion.value);
   }
 
   @override
   void dispose() {
-    DatabaseService.subscriptionVersion.removeListener(_membershipChanged);
+    DatabaseService.localMembershipVersion.removeListener(_membershipChanged);
     DatabaseService.verifiedTrialVersion.removeListener(_membershipChanged);
+    DatabaseService.simulationVersion.removeListener(_membershipChanged);
     _promoController.dispose();
     super.dispose();
   }
@@ -129,7 +131,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         children: [
-          if (BillingService.isTrialActive()) ...[
+          if (DatabaseService.displayTrialExpiry != null) ...[
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -151,7 +153,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Expires ${BillingService.trialExpiry()?.toLocal().toString().split(" ").first ?? ''}',
+                          'Expires ${DatabaseService.displayTrialExpiry?.toLocal().toString().split(" ").first ?? ''}',
                           style: TextStyle(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
@@ -162,6 +164,18 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             ),
             const SizedBox(height: 16),
           ],
+
+          if (DatabaseService.isMembershipSimulated)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Membership simulation is active. '
+                  'Real purchases, promotions and subscription '
+                  'restores are disabled.',
+                ),
+              ),
+            ),
 
           // PROMO CODE
           Container(
@@ -207,6 +221,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   height: 52,
                   child: FilledButton(
                     onPressed: () async {
+                      if (DatabaseService.isMembershipSimulated) return;
                       final code = _promoController.text.trim();
                       if (code.isEmpty) return;
                       final res = await BillingService.applyPromoCode(code);
@@ -216,7 +231,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                       );
                       setState(() {
                         _currentPlan =
-                            DatabaseService.subscriptionVersion.value;
+                            DatabaseService.localMembershipVersion.value;
                         _appliedPromo = DatabaseService.getSetting<String>(
                           'appliedPromoCode',
                         );
@@ -367,11 +382,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
           ..._plans.map((p) {
             final id = p['id']!;
-            final isCurrent = id == DatabaseService.paidSubscriptionPlan;
+            final isCurrent =
+                !DatabaseService.isMembershipSimulated &&
+                id == DatabaseService.paidSubscriptionPlan;
             final price = _prices[id] ?? '';
             final offerText = _trialOffers[id];
 
-            final trialExpiry = BillingService.trialExpiry();
+            final trialExpiry = DatabaseService.displayTrialExpiry;
             final trialText = isCurrent && trialExpiry != null
                 ? 'Trial active until ${trialExpiry.toLocal().toString().split(' ').first}'
                 : (!isCurrent ? offerText : null);
@@ -584,11 +601,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   height: 48,
                   child: OutlinedButton(
                     onPressed: () async {
+                      if (DatabaseService.isMembershipSimulated) return;
                       final restored = await BillingService.restore();
                       if (!mounted) return;
                       setState(() {
                         _currentPlan =
-                            DatabaseService.subscriptionVersion.value;
+                            DatabaseService.localMembershipVersion.value;
                       });
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -673,6 +691,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   void _confirmSubscribe(String id) async {
+    if (DatabaseService.isMembershipSimulated) return;
     try {
       final started = await BillingService.buy(
         id,
@@ -682,7 +701,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (!context.mounted) return;
 
       setState(() {
-        _currentPlan = DatabaseService.subscriptionVersion.value;
+        _currentPlan = DatabaseService.localMembershipVersion.value;
       });
 
       if (!started) {
@@ -710,6 +729,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   // Add this method to open the device's subscription management page
   Future<void> _openDeviceSubscriptionPage() {
+    if (DatabaseService.isMembershipSimulated) {
+      return Future<void>.value();
+    }
     return AccountOperations.bind(_accountGeneration, () async {
       String url;
       if (Platform.isIOS) {

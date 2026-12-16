@@ -628,7 +628,11 @@ class BillingService {
     String? displayedPrice,
     String? displayedTrial,
   }) {
+    if (DatabaseService.isMembershipSimulated) {
+      return Future<bool>.value(false);
+    }
     return AccountOperations.run(() async {
+      if (DatabaseService.isMembershipSimulated) return false;
       if (await _verifiedAccountId() == null) return false;
       if (!_initialized) await init();
 
@@ -649,6 +653,7 @@ class BillingService {
 
       final accountId = await _verifiedAccountId();
       if (accountId == null) return false;
+      if (DatabaseService.isMembershipSimulated) return false;
       final owner = _purchaseAccountsByProduct[product.id];
       if (owner != null && owner != accountId) {
         throw StateError('An unfinished purchase belongs to another account.');
@@ -681,7 +686,11 @@ class BillingService {
 
   /// Ask the store to redeliver purchases for server verification.
   static Future<bool> restore() {
+    if (DatabaseService.isMembershipSimulated) {
+      return Future<bool>.value(false);
+    }
     return AccountOperations.run(() async {
+      if (DatabaseService.isMembershipSimulated) return false;
       if (await _verifiedAccountId() == null) return false;
       if (!_initialized) await init();
 
@@ -689,6 +698,7 @@ class BillingService {
       // An explicit restore gets a fresh retry budget for this account.
       final accountId = await _verifiedAccountId();
       if (accountId == null) return false;
+      if (DatabaseService.isMembershipSimulated) return false;
       final existingRestore = _restoreCompleter;
       if (existingRestore != null) return existingRestore.future;
       for (final entry in _pendingAccounts.entries) {
@@ -730,6 +740,12 @@ class BillingService {
   /// Promotions require backend eligibility validation.
   /// Returns a map with result info: {applied: bool, message: String}
   static Future<Map<String, dynamic>> applyPromoCode(String code) {
+    if (DatabaseService.isMembershipSimulated) {
+      return Future<Map<String, dynamic>>.value({
+        'applied': false,
+        'message': 'Return to Normal Mode to apply promotions.',
+      });
+    }
     return AccountOperations.run(() async {
       if (await _verifiedAccountId() == null) {
         return {

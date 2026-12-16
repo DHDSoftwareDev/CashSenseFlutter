@@ -1,4 +1,3 @@
-import 'secure_authorization_service.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -9,13 +8,12 @@ import 'privacy_consent_service.dart';
 
 class ReportAds {
   static bool get available =>
-      !kReleaseMode &&
-      SecureAuthorizationService.instance.canUseTestingTools &&
+      DatabaseService.testAdsAllowed &&
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  static bool get eligible => available && DatabaseService.adsAllowed;
+  static bool get eligible => available;
 
   static DateTime? _lastFullscreen;
   static int _completedReviews = 0;
@@ -43,7 +41,7 @@ class ReportAds {
   }
 
   static Future<bool> canRequestBanner() async {
-    if (!DatabaseService.adsAllowed || kIsWeb) return false;
+    if (!DatabaseService.bannerAdsAllowed || kIsWeb) return false;
     if (!kReleaseMode) return true;
 
     try {
@@ -51,7 +49,7 @@ class ReportAds {
         return false;
       }
 
-      return DatabaseService.adsAllowed &&
+      return DatabaseService.bannerAdsAllowed &&
           await PrivacyConsentService.canRequestAds();
     } catch (_) {
       return false;
@@ -93,8 +91,7 @@ class ReportAds {
   }
 
   static Future<void> showInterstitial(InterstitialAd ad) async {
-    if (kReleaseMode ||
-        !eligible ||
+    if (!eligible ||
         _showing ||
         !_interstitialCooldownElapsed ||
         _completedReviews < 3) {

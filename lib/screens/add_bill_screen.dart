@@ -2665,7 +2665,7 @@ class _AddBillScreenState extends State<AddBillScreen> {
                         tooltip: 'Add account',
                         onPressed: () async {
                           final plan =
-                              DatabaseService.subscriptionVersion.value;
+                              DatabaseService.localMembershipVersion.value;
                           final accounts = DatabaseService.getAllAccounts();
 
                           if (plan == 'Free' && accounts.length >= 3) {

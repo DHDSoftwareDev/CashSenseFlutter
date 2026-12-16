@@ -67,10 +67,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Future<void> _refreshReports() {
     return AccountOperations.bind(_accountGeneration, () async {
-    _loadCategories();
-    _loadPayees();
-    setState(() {});
-      });
+      _loadCategories();
+      _loadPayees();
+      setState(() {});
+    });
   }
 
   // Extract a normalized payee/payer name from a transaction description.
@@ -142,15 +142,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
 
     final review = MaterialPageRoute<bool>(
-        builder: (ctx) => ReportTransactionsScreen(
-          filterType: filterType,
-          label: label,
-          start: start,
-          end: end,
-          type: type,
-          filterId: filterId,
-          showReviewDone: ReportAds.eligible,
-        ),
+      builder: (ctx) => ReportTransactionsScreen(
+        filterType: filterType,
+        label: label,
+        start: start,
+        end: end,
+        type: type,
+        filterId: filterId,
+        showReviewDone: ReportAds.eligible,
+      ),
     );
 
     InterstitialAd? ready;
@@ -170,7 +170,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     closed = true;
     final ad = ready;
     await review.completed;
-    if (completed == true && mounted && widget.isActive &&
+    if (completed == true &&
+        mounted &&
+        widget.isActive &&
         AccountOperations.generation == _accountGeneration &&
         ModalRoute.isCurrentOf(context) == true) {
       ReportAds.recordCompletedReview();
@@ -874,7 +876,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isSubscriber = DatabaseService.subscriptionVersion.value != 'Free';
+    final isSubscriber = DatabaseService.localMembershipVersion.value != 'Free';
 
     return Scaffold(
       appBar: AppBar(
@@ -2123,25 +2125,42 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (ReportAds.available) {
       children.add(
         ValueListenableBuilder<String>(
-          valueListenable: DatabaseService.subscriptionVersion,
+          valueListenable: DatabaseService.localMembershipVersion,
           builder: (context, plan, _) {
             if (plan != 'Free') return const SizedBox.shrink();
             return _SpendingHighlights(
               key: ValueKey((start, end)),
-              isActive: () => mounted && widget.isActive &&
+              isActive: () =>
+                  mounted &&
+                  widget.isActive &&
                   AccountOperations.generation == _accountGeneration,
               largestExpense: _currencyFormat.format(
                 filteredTxs
-                    .where((transaction) =>
-                        transaction.type == TransactionType.expense)
-                    .fold<double>(0, (largest, transaction) =>
-                        transaction.amount > largest
-                            ? transaction.amount : largest),
+                    .where(
+                      (transaction) =>
+                          transaction.type == TransactionType.expense,
+                    )
+                    .fold<double>(
+                      0,
+                      (largest, transaction) => transaction.amount > largest
+                          ? transaction.amount
+                          : largest,
+                    ),
               ),
-              averagePerDay: _currencyFormat.format(totalExpense /
-                  (DateTime.utc(end.year, end.month, end.day)
-                      .difference(DateTime.utc(start.year, start.month, start.day))
-                      .inDays + 1).clamp(1, 366000)),
+              averagePerDay: _currencyFormat.format(
+                totalExpense /
+                    (DateTime.utc(end.year, end.month, end.day)
+                                .difference(
+                                  DateTime.utc(
+                                    start.year,
+                                    start.month,
+                                    start.day,
+                                  ),
+                                )
+                                .inDays +
+                            1)
+                        .clamp(1, 366000),
+              ),
             );
           },
         ),
@@ -2557,7 +2576,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   /// Build a dropdown-like ListTile that opens a modal to multi-select categories.
   Widget _buildCategoryFilterSection() {
-    final isSubscriber = DatabaseService.subscriptionVersion.value != 'Free';
+    final isSubscriber = DatabaseService.localMembershipVersion.value != 'Free';
     final filterableCategories = _filterableCategories;
 
     if (!isSubscriber) {
@@ -3046,7 +3065,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   /// Payee/Payer selector below categories. Multi-select to mirror categories.
   Widget _buildPayeeFilterSection() {
-    final isSubscriber = DatabaseService.subscriptionVersion.value != 'Free';
+    final isSubscriber = DatabaseService.localMembershipVersion.value != 'Free';
 
     if (!isSubscriber) {
       return Card(
@@ -3666,7 +3685,8 @@ class _SpendingHighlightsState extends State<_SpendingHighlights> {
     try {
       earned = await ReportAds.watchRewarded(
         placementIsCurrent: () =>
-            mounted && widget.isActive() &&
+            mounted &&
+            widget.isActive() &&
             ModalRoute.isCurrentOf(context) == true,
       );
     } catch (_) {
@@ -3677,7 +3697,8 @@ class _SpendingHighlightsState extends State<_SpendingHighlights> {
       _busy = false;
       _unlocked = earned && ReportAds.eligible;
     });
-    if (!_unlocked && widget.isActive() &&
+    if (!_unlocked &&
+        widget.isActive() &&
         ModalRoute.isCurrentOf(context) == true) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Spending highlights were not unlocked.')),
@@ -3703,9 +3724,9 @@ class _SpendingHighlightsState extends State<_SpendingHighlights> {
         else
           OutlinedButton(
             onPressed: _busy ? null : _watch,
-            child: Text(_busy
-                ? 'Loading ad…'
-                : 'Watch an ad for spending highlights'),
+            child: Text(
+              _busy ? 'Loading ad…' : 'Watch an ad for spending highlights',
+            ),
           ),
         ValueListenableBuilder<bool>(
           valueListenable: ReportAds.privacyOptionsRequired,

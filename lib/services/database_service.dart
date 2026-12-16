@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'paid_entitlement_policy.dart';
 import 'secure_authorization_service.dart';
+import 'membership_simulation_policy.dart';
 import 'account_operations.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'dart:convert';
@@ -841,6 +842,148 @@ class DatabaseService {
       foundation.ValueNotifier<bool>(false);
   static bool _subscriptionListenerAttached = false;
 
+  // Simulation is temporary, account-bound, and never persisted.
+  static MembershipSimulationMode _requestedSimulation =
+      MembershipSimulationMode.normal;
+
+  static DateTime? _simulationTrialExpiry;
+
+  static DateTime? get displayTrialExpiry {
+    if (membershipSimulation == MembershipSimulationMode.trial) {
+      return _simulationTrialExpiry;
+    }
+
+    if (isMembershipSimulated) return null;
+
+    return verifiedTrialExpiry;
+  }
+
+  static String? _simulationAccountId;
+  static int? _simulationGeneration;
+
+  static final foundation.ValueNotifier<MembershipSimulationMode>
+  simulationVersion = foundation.ValueNotifier(MembershipSimulationMode.normal);
+
+  static bool get canSimulateMembership {
+    final access = SecureAuthorizationService.instance;
+
+    return _subscriptionListenerAttached &&
+        !AccountOperations.paused &&
+        _paidAccountId != null &&
+        access.userId == _paidAccountId &&
+        access.hasValidLease &&
+        access.canUseTestingTools;
+  }
+
+  static MembershipSimulationMode get membershipSimulation {
+    final resolved = MembershipSimulationPolicy.resolve(
+      requested: _requestedSimulation,
+      authorized: canSimulateMembership,
+      sessionReady: !AccountOperations.paused,
+      sameAccount:
+          _simulationAccountId != null &&
+          _simulationAccountId == _paidAccountId &&
+          _simulationGeneration == AccountOperations.generation,
+    );
+
+    if (resolved == MembershipSimulationMode.trial &&
+        (_simulationTrialExpiry == null ||
+            !DateTime.now().isBefore(_simulationTrialExpiry!))) {
+      return MembershipSimulationMode.free;
+    }
+
+    return resolved;
+  }
+
+  static final foundation.ValueNotifier<String> localMembershipVersion =
+      foundation.ValueNotifier<String>('Free');
+
+  static bool get testAdsAllowed => MembershipSimulationPolicy.permitsTestAds(
+    mode: membershipSimulation,
+    authorized: canSimulateMembership,
+  );
+
+  static bool get bannerAdsAllowed {
+    final mode = membershipSimulation;
+
+    if (mode == MembershipSimulationMode.free) {
+      return testAdsAllowed;
+    }
+
+    if (AccountOperations.paused) return false;
+
+    return MembershipSimulationPolicy.permitsLiveAds(
+      mode: mode,
+      actualAdsAllowed: adsAllowed,
+      internalUser: SecureAuthorizationService.instance.canUseTestingTools,
+    );
+  }
+
+  static final foundation.ValueNotifier<bool> bannerEligibility =
+      foundation.ValueNotifier<bool>(false);
+
+  static bool get isMembershipSimulated =>
+      membershipSimulation != MembershipSimulationMode.normal;
+
+  static bool get simulatedLocalPremium =>
+      MembershipSimulationPolicy.hasLocalPremium(
+        mode: membershipSimulation,
+        actualPremium: hasEffectivePremium,
+      );
+
+  static String get simulatedDisplayPlan =>
+      MembershipSimulationPolicy.displayPlan(
+        mode: membershipSimulation,
+        actualPlan: !_subscriptionListenerAttached
+            ? 'Free'
+            : hasDeveloperPremium
+            ? 'Developer'
+            : paidSubscriptionPlan,
+      );
+
+  static bool setMembershipSimulation(MembershipSimulationMode mode) {
+    if (mode == MembershipSimulationMode.normal) {
+      _clearMembershipSimulation();
+      _refreshEffectiveSubscription();
+      return true;
+    }
+
+    if (!canSimulateMembership) return false;
+
+    _simulationAccountId = _paidAccountId;
+    _simulationGeneration = AccountOperations.generation;
+    _requestedSimulation = mode;
+    _simulationTrialExpiry = mode == MembershipSimulationMode.trial
+        ? DateTime.now().add(const Duration(days: 7))
+        : null;
+
+    _refreshEffectiveSubscription();
+    return membershipSimulation == mode;
+  }
+
+  static void _clearMembershipSimulation() {
+    _requestedSimulation = MembershipSimulationMode.normal;
+    _simulationAccountId = null;
+    _simulationTrialExpiry = null;
+    _simulationGeneration = null;
+    simulationVersion.value = MembershipSimulationMode.normal;
+  }
+
+  static void _refreshMembershipSimulation() {
+    final mode = membershipSimulation;
+
+    if (mode == MembershipSimulationMode.normal) {
+      _clearMembershipSimulation();
+    } else {
+      if (_requestedSimulation == MembershipSimulationMode.trial &&
+          mode == MembershipSimulationMode.free) {
+        _requestedSimulation = MembershipSimulationMode.free;
+        _simulationTrialExpiry = null;
+      }
+      simulationVersion.value = mode;
+    }
+  }
+
   static int get _unixNow => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   static String get paidSubscriptionPlan {
@@ -898,6 +1041,7 @@ class DatabaseService {
   }
 
   static void _refreshEffectiveSubscription() {
+    _refreshMembershipSimulation();
     subscriptionVersion.value = !_subscriptionListenerAttached
         ? 'Free'
         : hasDeveloperPremium
@@ -905,6 +1049,8 @@ class DatabaseService {
         : paidSubscriptionPlan;
     verifiedTrialVersion.value = verifiedTrialExpiry?.millisecondsSinceEpoch;
     adEligibility.value = adsAllowed;
+    localMembershipVersion.value = simulatedDisplayPlan;
+    bannerEligibility.value = bannerAdsAllowed;
   }
 
   static void recheckMembershipClock() => _refreshEffectiveSubscription();
@@ -920,6 +1066,7 @@ class DatabaseService {
   }
 
   static void stopPaidVerification() {
+    _clearMembershipSimulation();
     _paidRequest++;
     _paidAccountId = null;
     _guestAdsAllowed = false;
@@ -2626,6 +2773,8 @@ class DatabaseService {
     await Hive.close();
     _accountDirectory = null;
     subscriptionVersion.value = 'Free';
+    localMembershipVersion.value = 'Free';
+    bannerEligibility.value = false;
   }
 
   static Future<void> init({required String accountDirectory}) async {

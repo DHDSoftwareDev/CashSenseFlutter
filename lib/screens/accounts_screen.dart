@@ -179,218 +179,207 @@ class _AccountsScreenState extends State<AccountsScreen> {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
-        child: Text(
-          text,
-          maxLines: 1,
-          softWrap: false,
-          style: style,
-        ),
+        child: Text(text, maxLines: 1, softWrap: false, style: style),
       ),
     );
   }
 
   Future<void> _openAccountTransactions(Account acc) {
     return AccountOperations.bind(_accountGeneration, () async {
-    navigateToRootPage(1, accountId: acc.id);
-      });
+      navigateToRootPage(1, accountId: acc.id);
+    });
   }
 
   Future<void> _archiveAccount(Account acc) {
     return AccountOperations.bind(_accountGeneration, () async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
-        final colors = theme.colorScheme;
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          icon: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: colors.primaryContainer,
-              borderRadius: BorderRadius.circular(16),
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          final theme = Theme.of(dialogContext);
+          final colors = theme.colorScheme;
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
             ),
-            child: Icon(
-              Icons.archive_outlined,
-              color: colors.onPrimaryContainer,
+            icon: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(
+                Icons.archive_outlined,
+                color: colors.onPrimaryContainer,
+              ),
             ),
-          ),
-          title: const Text(
-            'Archive Account',
-            textAlign: TextAlign.center,
-          ),
-          content: Text(
-            'Archive "${acc.name}"? This will hide it from your account lists.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-              height: 1.4,
+            title: const Text('Archive Account', textAlign: TextAlign.center),
+            content: Text(
+              'Archive "${acc.name}"? This will hide it from your account lists.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.4,
+              ),
             ),
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          actions: [
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(dialogContext, false),
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+            actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            actions: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogContext, false),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
+                        child: const Text('Cancel'),
                       ),
-                      child: const Text('Cancel'),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: colors.primary,
-                        foregroundColor: colors.onPrimary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(dialogContext, true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.primary,
+                          foregroundColor: colors.onPrimary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
+                        child: const Text('Archive'),
                       ),
-                      child: const Text('Archive'),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) return;
-    final updated = acc.copyWith(isActive: false);
-    await DatabaseService.updateAccount(updated);
-    if (!mounted) return;
-    setState(() {});
-    ScaffoldMessenger.of(context).clearSnackBars();
-      });
+                ],
+              ),
+            ],
+          );
+        },
+      );
+      if (confirmed != true) return;
+      final updated = acc.copyWith(isActive: false);
+      await DatabaseService.updateAccount(updated);
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).clearSnackBars();
+    });
   }
 
   Future<void> _deleteAccount(Account acc) {
     return AccountOperations.bind(_accountGeneration, () async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final theme = Theme.of(dialogContext);
-        final colors = theme.colorScheme;
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          icon: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: colors.errorContainer,
-              borderRadius: BorderRadius.circular(16),
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          final theme = Theme.of(dialogContext);
+          final colors = theme.colorScheme;
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
             ),
-            child: Icon(
-              Icons.delete_outline_rounded,
-              color: colors.onErrorContainer,
+            icon: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(
+                Icons.delete_outline_rounded,
+                color: colors.onErrorContainer,
+              ),
             ),
-          ),
-          title: const Text(
-            'Delete Account',
-            textAlign: TextAlign.center,
-          ),
-          content: Text(
-            'Permanently delete "${acc.name}"? This action cannot be undone.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-              height: 1.4,
+            title: const Text('Delete Account', textAlign: TextAlign.center),
+            content: Text(
+              'Permanently delete "${acc.name}"? This action cannot be undone.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.4,
+              ),
             ),
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          actions: [
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(dialogContext, false),
-                      style: OutlinedButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+            actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            actions: [
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogContext, false),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
+                        child: const Text('Cancel'),
                       ),
-                      child: const Text('Cancel'),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: colors.error,
-                        foregroundColor: colors.onError,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(dialogContext, true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.error,
+                          foregroundColor: colors.onError,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
+                        child: const Text('Delete'),
                       ),
-                      child: const Text('Delete'),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) return;
-    await DatabaseService.deleteAccount(acc.id);
-    if (!mounted) return;
-    setState(() {});
-    ScaffoldMessenger.of(context).clearSnackBars();
-      });
+                ],
+              ),
+            ],
+          );
+        },
+      );
+      if (confirmed != true) return;
+      await DatabaseService.deleteAccount(acc.id);
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).clearSnackBars();
+    });
   }
 
   Future<void> _editAccount(Account acc) {
     return AccountOperations.bind(_accountGeneration, () async {
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => AddAccountScreen(account: acc)),
-    );
-    if (!mounted) return;
-    if (result == true) setState(() {});
-      });
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => AddAccountScreen(account: acc)),
+      );
+      if (!mounted) return;
+      if (result == true) setState(() {});
+    });
   }
 
   Future<void> _toggleAccountBalanceHidden(Account acc) {
     return AccountOperations.bind(_accountGeneration, () async {
-    setState(() {
-      if (_hiddenBalances.contains(acc.id)) {
-        _hiddenBalances.remove(acc.id);
-      } else {
-        _hiddenBalances.add(acc.id);
-      }
-    });
-    try {
-      await DatabaseService.setSetting(
-        'hiddenAccountBalances',
-        _hiddenBalances.toList(),
-      );
-    } catch (_) {}
+      setState(() {
+        if (_hiddenBalances.contains(acc.id)) {
+          _hiddenBalances.remove(acc.id);
+        } else {
+          _hiddenBalances.add(acc.id);
+        }
       });
+      try {
+        await DatabaseService.setSetting(
+          'hiddenAccountBalances',
+          _hiddenBalances.toList(),
+        );
+      } catch (_) {}
+    });
   }
 
   @override
@@ -421,20 +410,20 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       style: TextStyle(color: Colors.white),
                     ),
                   ),
-               TextButton(
-  onPressed: () {
-    setState(() {
-      _reorderGroupsOnly = !_reorderGroupsOnly;
-    });
-  },
-  child: Text(
-    _reorderGroupsOnly ? 'Groups' : 'Accounts',
-    style: const TextStyle(
-      color: Colors.white,
-      fontWeight: FontWeight.w500,
-    ),
-  ),
-),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _reorderGroupsOnly = !_reorderGroupsOnly;
+                      });
+                    },
+                    child: Text(
+                      _reorderGroupsOnly ? 'Groups' : 'Accounts',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
                   TextButton(
                     onPressed: () async {
                       // Save reorder: reconstruct accountOrder from per-group orders in current group ordering
@@ -565,7 +554,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
                     tooltip: 'Add account',
                     onPressed: () async {
                       final isSubscriber =
-                          DatabaseService.subscriptionVersion.value != 'Free';
+                          DatabaseService.localMembershipVersion.value !=
+                          'Free';
                       final accounts = DatabaseService.getAllAccounts();
                       if (!isSubscriber && accounts.length >= 3) {
                         // Show feedback dialog for free users who reached the limit
@@ -602,8 +592,12 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                   height: 1.4,
                                 ),
                               ),
-                              actionsPadding:
-                                  const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                              actionsPadding: const EdgeInsets.fromLTRB(
+                                20,
+                                0,
+                                20,
+                                20,
+                              ),
                               actions: [
                                 SizedBox(
                                   width: double.infinity,
@@ -615,8 +609,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                       backgroundColor: colors.primary,
                                       foregroundColor: colors.onPrimary,
                                       shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
                                     child: const Text('OK'),
@@ -643,125 +636,122 @@ class _AccountsScreenState extends State<AccountsScreen> {
           foregroundColor: Colors.white,
         ),
         body: GestureDetector(
-  behavior: HitTestBehavior.translucent,
-  onTap: () {
-    FocusManager.instance.primaryFocus?.unfocus();
-  },
-  child: Padding(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-            children: [
-              TextField(
-  key: const ValueKey('accounts_transaction_search'),
-  controller: _searchController,
-  textInputAction: TextInputAction.search,
-  decoration: InputDecoration(
-    hintText: 'Search transactions in all accounts',
-    prefixIcon: Icon(
-      Icons.search_rounded,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-    suffixIcon: _searchQuery.isEmpty
-        ? null
-        : IconButton(
-            tooltip: 'Clear search',
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () {
-              _searchController.clear();
-              setState(() => _searchQuery = '');
-            },
-          ),
-    filled: true,
-    fillColor: Theme.of(context)
-        .colorScheme
-        .surfaceContainerHighest
-        .withValues(alpha: 0.35),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide.none,
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide.none,
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(
-        color: Theme.of(context).colorScheme.primary,
-        width: 1.5,
-      ),
-    ),
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: 16,
-      vertical: 15,
-    ),
-  ),
-  onChanged: (value) {
-    setState(() => _searchQuery = value.trim());
-  },
-),
-              const SizedBox(height: 12),
-             // Group by toggle (centered)
-if (_searchQuery.isEmpty) ...[
-  Center(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Group by',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-              ),
-        ),
+          behavior: HitTestBehavior.translucent,
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                TextField(
+                  key: const ValueKey('accounts_transaction_search'),
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Search transactions in all accounts',
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                    filled: true,
+                    fillColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withValues(alpha: 0.35),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(
+                        color: Theme.of(context).colorScheme.primary,
+                        width: 1.5,
+                      ),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 15,
+                    ),
+                  ),
+                  onChanged: (value) {
+                    setState(() => _searchQuery = value.trim());
+                  },
+                ),
+                const SizedBox(height: 12),
+                // Group by toggle (centered)
+                if (_searchQuery.isEmpty) ...[
+                  Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Group by',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
+                        ),
 
-        const SizedBox(width: 10),
+                        const SizedBox(width: 10),
 
-        Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: Theme.of(context)
-                .colorScheme
-                .surfaceContainerHighest
-                .withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildGroupByOption(
-                label: 'Type',
-                index: 0,
-              ),
-              _buildGroupByOption(
-                label: 'Institution',
-                index: 1,
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  ),
-],
-              Expanded(
-                child: _searchQuery.isEmpty
-                    ? _buildGroupedAccountsList(accounts)
-                    : _buildTransactionSearchResults(accounts),
-              ),
-              const SizedBox(height: 16),
-            ],
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest
+                                .withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildGroupByOption(label: 'Type', index: 0),
+                              _buildGroupByOption(
+                                label: 'Institution',
+                                index: 1,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                Expanded(
+                  child: _searchQuery.isEmpty
+                      ? _buildGroupedAccountsList(accounts)
+                      : _buildTransactionSearchResults(accounts),
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 
-  Widget _buildGroupByOption({
-    required String label,
-    required int index,
-  }) {
+  Widget _buildGroupByOption({required String label, required int index}) {
     final colorScheme = Theme.of(context).colorScheme;
     final isSelected = _groupByIndex == index;
 
@@ -774,17 +764,11 @@ if (_searchQuery.isEmpty) ...[
           _groupByIndex = index;
         });
 
-        await DatabaseService.setSetting(
-          'accountsGroupByIndex',
-          index,
-        );
+        await DatabaseService.setSetting('accountsGroupByIndex', index);
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 8,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
               ? colorScheme.primary.withValues(alpha: 0.12)
@@ -794,12 +778,11 @@ if (_searchQuery.isEmpty) ...[
         child: Text(
           label,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: isSelected
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-                fontWeight:
-                    isSelected ? FontWeight.w600 : FontWeight.w500,
-              ),
+            color: isSelected
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+          ),
         ),
       ),
     );
@@ -973,8 +956,7 @@ if (_searchQuery.isEmpty) ...[
           if (split is Map) {
             final categoryId = split['categoryId']?.toString().trim();
             final amount = split['amount'];
-            final splitCategory =
-                categoryId != null && categoryId.isNotEmpty
+            final splitCategory = categoryId != null && categoryId.isNotEmpty
                 ? DatabaseService.getCategoryById(categoryId)
                 : null;
             final name =
@@ -1094,9 +1076,7 @@ if (_searchQuery.isEmpty) ...[
                     Text(
                       categoryDisplay,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurfaceVariant,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -1146,10 +1126,7 @@ if (_searchQuery.isEmpty) ...[
       name = name.substring('payment for '.length).trim();
     }
     return name
-        .replaceAll(
-          RegExp(r'[(\[]?\d{1,2}[/-]\d{1,2}[/-]\d{2,4}[)\]]?$'),
-          '',
-        )
+        .replaceAll(RegExp(r'[(\[]?\d{1,2}[/-]\d{1,2}[/-]\d{2,4}[)\]]?$'), '')
         .trim();
   }
 
@@ -1171,17 +1148,12 @@ if (_searchQuery.isEmpty) ...[
           .trim();
     }
     display = display
-        .replaceAll(
-          RegExp(r'__hide_from_calendar__', caseSensitive: false),
-          '',
-        )
+        .replaceAll(RegExp(r'__hide_from_calendar__', caseSensitive: false), '')
         .trim();
     if (display.toLowerCase().startsWith('account:')) {
       final afterAccount = display.substring('account:'.length).trim();
       final parts = afterAccount.split(RegExp(r'\s*[—–-]\s*'));
-      display = parts.length > 1
-          ? parts.sublist(1).join(' — ').trim()
-          : '';
+      display = parts.length > 1 ? parts.sublist(1).join(' — ').trim() : '';
     }
     return display
         .replaceAll(RegExp(r'_transfer|_bill_', caseSensitive: false), '')
@@ -1553,9 +1525,7 @@ if (_searchQuery.isEmpty) ...[
                                   children: [
                                     _buildFittedAccountText(
                                       acc.name,
-                                      Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
+                                      Theme.of(context).textTheme.titleMedium,
                                     ),
                                     if (_accountDetailLabel(acc) != null)
                                       _buildFittedAccountText(
@@ -1849,9 +1819,7 @@ if (_searchQuery.isEmpty) ...[
                                     children: [
                                       _buildFittedAccountText(
                                         acc.name,
-                                        Theme.of(
-                                          context,
-                                        ).textTheme.titleMedium,
+                                        Theme.of(context).textTheme.titleMedium,
                                       ),
                                       if (_accountDetailLabel(acc) != null)
                                         _buildFittedAccountText(

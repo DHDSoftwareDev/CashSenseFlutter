@@ -607,7 +607,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           icon: Icon(Icons.add),
                           onPressed: () async {
                             final plan =
-                                DatabaseService.subscriptionVersion.value;
+                                DatabaseService.localMembershipVersion.value;
                             final accounts = DatabaseService.getAllAccounts();
                             if (plan == 'Free' && accounts.length >= 3) {
                               await showDialog(
@@ -733,7 +733,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           icon: Icon(Icons.add),
                           onPressed: () async {
                             final plan =
-                                DatabaseService.subscriptionVersion.value;
+                                DatabaseService.localMembershipVersion.value;
                             final accounts = DatabaseService.getAllAccounts();
                             if (plan == 'Free' && accounts.length >= 3) {
                               await showDialog(
@@ -860,7 +860,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           icon: Icon(Icons.add),
                           onPressed: () async {
                             final plan =
-                                DatabaseService.subscriptionVersion.value;
+                                DatabaseService.localMembershipVersion.value;
                             final accounts = DatabaseService.getAllAccounts();
                             if (plan == 'Free' && accounts.length >= 3) {
                               await showDialog(
@@ -1112,7 +1112,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       if (_isSaving) return;
       FocusScope.of(context).unfocus();
       // Subscription gating: limit free users to 50 transactions per account
-      final isSubscriber = DatabaseService.subscriptionVersion.value != 'Free';
+      final isSubscriber =
+          DatabaseService.localMembershipVersion.value != 'Free';
       String? accountId;
       if (_transactionType == TransactionScreenType.transfer) {
         accountId = _fromAccountId;

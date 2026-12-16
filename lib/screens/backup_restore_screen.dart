@@ -383,7 +383,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final userSessionController = context.watch<UserSessionController>();
-    final isPremium = userSessionController.isPremium;
+    final isPremium =
+        userSessionController.isPremium &&
+        !DatabaseService.isMembershipSimulated;
 
     return Scaffold(
       backgroundColor: colorScheme.surfaceContainerLowest,

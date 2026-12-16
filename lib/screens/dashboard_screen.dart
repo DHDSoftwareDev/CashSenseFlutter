@@ -782,7 +782,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               icon: const Icon(Icons.add),
               onPressed: () async {
                 final isSubscriber =
-                    (DatabaseService.subscriptionVersion.value) != 'Free';
+                    (DatabaseService.localMembershipVersion.value) != 'Free';
                 final bills = _allBillsCache;
                 if (!isSubscriber && bills.length >= 100) {
                   await showDialog(
