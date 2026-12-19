@@ -434,6 +434,24 @@
       "languageVersion": "3.4"
     },
     {
+      "name": "firebase_remote_config",
+      "rootUri": "file:///Users/siler/.pub-cache/hosted/pub.dev/firebase_remote_config-5.5.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.2"
+    },
+    {
+      "name": "firebase_remote_config_platform_interface",
+      "rootUri": "file:///Users/siler/.pub-cache/hosted/pub.dev/firebase_remote_config_platform_interface-2.0.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.2"
+    },
+    {
+      "name": "firebase_remote_config_web",
+      "rootUri": "file:///Users/siler/.pub-cache/hosted/pub.dev/firebase_remote_config_web-1.8.9",
+      "packageUri": "lib/",
+      "languageVersion": "3.4"
+    },
+    {
       "name": "fixnum",
       "rootUri": "file:///Users/siler/.pub-cache/hosted/pub.dev/fixnum-1.1.1",
       "packageUri": "lib/",

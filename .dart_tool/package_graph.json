@@ -5,7 +5,7 @@
   "packages": [
     {
       "name": "cashsenseflutter",
-      "version": "2.3.39+72",
+      "version": "2.3.40+73",
       "dependencies": [
         "amplify_api",
         "amplify_auth_cognito",
@@ -23,6 +23,7 @@
         "firebase_crashlytics",
         "firebase_messaging",
         "firebase_performance",
+        "firebase_remote_config",
         "fl_chart",
         "flutter",
         "flutter_colorpicker",
@@ -194,6 +195,28 @@
         "stream_channel",
         "test_api",
         "vector_math"
+      ]
+    },
+    {
+      "name": "firebase_remote_config",
+      "version": "5.5.0",
+      "dependencies": [
+        "firebase_core",
+        "firebase_core_platform_interface",
+        "firebase_remote_config_platform_interface",
+        "firebase_remote_config_web",
+        "flutter"
+      ]
+    },
+    {
+      "name": "firebase_performance",
+      "version": "0.10.1+10",
+      "dependencies": [
+        "firebase_core",
+        "firebase_core_platform_interface",
+        "firebase_performance_platform_interface",
+        "firebase_performance_web",
+        "flutter"
       ]
     },
     {
@@ -1136,11 +1159,22 @@
       ]
     },
     {
-      "name": "firebase_crashlytics_platform_interface",
-      "version": "3.8.10",
+      "name": "firebase_remote_config_web",
+      "version": "1.8.9",
       "dependencies": [
         "_flutterfire_internals",
-        "collection",
+        "firebase_core",
+        "firebase_core_web",
+        "firebase_remote_config_platform_interface",
+        "flutter",
+        "flutter_web_plugins"
+      ]
+    },
+    {
+      "name": "firebase_remote_config_platform_interface",
+      "version": "2.0.0",
+      "dependencies": [
+        "_flutterfire_internals",
         "firebase_core",
         "flutter",
         "meta",
@@ -1154,6 +1188,40 @@
         "collection",
         "flutter",
         "flutter_test",
+        "meta",
+        "plugin_platform_interface"
+      ]
+    },
+    {
+      "name": "firebase_performance_web",
+      "version": "0.1.7+16",
+      "dependencies": [
+        "_flutterfire_internals",
+        "firebase_core",
+        "firebase_core_web",
+        "firebase_performance_platform_interface",
+        "flutter",
+        "flutter_web_plugins"
+      ]
+    },
+    {
+      "name": "firebase_performance_platform_interface",
+      "version": "0.1.5+10",
+      "dependencies": [
+        "_flutterfire_internals",
+        "firebase_core",
+        "flutter",
+        "plugin_platform_interface"
+      ]
+    },
+    {
+      "name": "firebase_crashlytics_platform_interface",
+      "version": "3.8.10",
+      "dependencies": [
+        "_flutterfire_internals",
+        "collection",
+        "firebase_core",
+        "flutter",
         "meta",
         "plugin_platform_interface"
       ]
@@ -2228,39 +2296,6 @@
       "name": "tuple",
       "version": "2.0.2",
       "dependencies": []
-    },
-    {
-      "name": "firebase_performance",
-      "version": "0.10.1+10",
-      "dependencies": [
-        "firebase_core",
-        "firebase_core_platform_interface",
-        "firebase_performance_platform_interface",
-        "firebase_performance_web",
-        "flutter"
-      ]
-    },
-    {
-      "name": "firebase_performance_platform_interface",
-      "version": "0.1.5+10",
-      "dependencies": [
-        "_flutterfire_internals",
-        "firebase_core",
-        "flutter",
-        "plugin_platform_interface"
-      ]
-    },
-    {
-      "name": "firebase_performance_web",
-      "version": "0.1.7+16",
-      "dependencies": [
-        "_flutterfire_internals",
-        "firebase_core",
-        "firebase_core_web",
-        "firebase_performance_platform_interface",
-        "flutter",
-        "flutter_web_plugins"
-      ]
     }
   ],
   "configVersion": 1
